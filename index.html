@@ -11145,7 +11145,7 @@ function compRows(onlyBudget){ const out = [];
         if (cat === 'wall' && els.some(e => compOf(e))){ const f = document.createElement('button'); f.className = 'btn'; f.dataset.cl = 2; f.textContent = 'Inverter camadas'; f.title = 'Troca o lado das camadas (ex.: cerâmica para o outro ambiente)'; f.onclick = () => { pushUndo(); els.forEach(e => { if (compOf(e)){ if (e.compFlip) delete e.compFlip; else e.compFlip = true; } }); afterEdit(); }; acts.appendChild(f); } } } catch(e){ console.warn(e); } }; }
 { const f0 = applyBimProp; applyBimProp = function(p, raw){
     if (p === 'ccomp'){ if (raw === '__') return; const els = bimSelEls().filter(e => e.type === 'wall' || e.type === 'slab'); pushUndo();
-      for (const e of els){ if (!raw){ delete e.comp; delete e.compFlip; continue; } const c = D.bim.comp[raw]; if (!c || c.cat !== compCat(e)) continue; e.comp = raw; e.t = compT(c); if (e.type === 'slab' && e.kind === 'piso') e.off = e.t; } afterEdit(); return; }
+      for (const e of els){ if (!raw){ delete e.comp; delete e.compFlip; continue; } const c = D.bim.comp[raw]; if (!c || c.cat !== compCat(e)) continue; e.comp = raw; e.t = compT(c); if (e.type === 'wall'){ delete e.mL; delete e.mR; delete e.mat; if (e.mfx){ delete e.mfx.L; delete e.mfx.R; if (!Object.keys(e.mfx).length) delete e.mfx; } } if (e.type === 'slab' && e.kind === 'piso') e.off = e.t; } afterEdit(); return; }
     if (p === 't'){ const els = bimSelEls().filter(e => compOf(e)); if (els.length){ els.forEach(e => delete e.comp); toast('A espessura foi digitada à mão: a parede/laje voltou a ser genérica (sem camadas).', 3500); } }
     return f0(p, raw); }; }
 function compBar(L, W){ const T = L.reduce((a, l) => a + (+l.e || 0), 0) || 1; return `<div style="display:flex;height:16px;width:${W}px;border:1px solid var(--line);border-radius:3px;overflow:hidden">${L.map(l => { const m = l.mat && D.mats[l.mat], w = Math.max(l.e > 0 ? 3 : 2, (+l.e || 0)/T*W);
@@ -21071,6 +21071,10 @@ function standTexUpgrade(){ if (!D || !D.mats) return; let ch = false;
   const byK = {}; for (const k of ['osb', 'mdf', 'comp', 'compnav']){ const K = CL_KINDS[k]; if (K && K.m) byK[K.m[0]] = K.m[2]; }
   // composições de projetos antigos: camada de chapa apontando para material inexistente/outro (ex.: branco) volta ao material da chapa
   try { for (const c of Object.values(compData())) for (const l of (c.L || [])){ const K = CL_KINDS[l.k]; if (!K || !K.m || !byK[K.m[0]]) continue; const cur = D.mats[l.mat]; if (!cur || cur.name !== K.m[0]){ l.mat = clMat(l.k); ch = true; } } } catch(e){}
+  // paredes de OSB aparente com pintura/massa branca antiga por cima (sobra de outra composição): volta a mostrar o OSB
+  try { const isPt = id => id && D.mats[id] && /pintura|massa|tinta/i.test(D.mats[id].name || ''), C = compData();
+    for (const e of Object.values(D.bim.el)){ if (e.type !== 'wall' || !e.comp || !C[e.comp]) continue; const L = C[e.comp].L || []; if (!L.length || L[0].k !== 'osb' || L[L.length - 1].k !== 'osb') continue;
+      for (const k of ['mL', 'mR', 'mat']) if (isPt(e[k])){ delete e[k]; ch = true; } if (e.mfx) for (const k of ['L', 'R']) if (isPt(e.mfx[k])){ delete e.mfx[k]; ch = true; } } } catch(e){}
   for (const m of Object.values(D.mats)){ const tx = byK[m.name]; if (!tx || (m.tex && m.tex.src)) continue; try { const t = genTexture(tx); m.tex = { src:t.src, w:t.w, h:t.h }; m.color = t.avg || m.color; m.v = (m.v || 0) + 1; ch = true; } catch(e){} }
   if (ch && typeof matsChanged === 'function') try { matsChanged(); } catch(e){} return ch; }
 { const f0 = afterEdit; let done = null; afterEdit = function(){ if (D && done !== D){ done = D; try { standTexUpgrade(); } catch(e){} } return f0.apply(this, arguments); }; }
