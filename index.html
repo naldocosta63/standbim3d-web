@@ -23107,8 +23107,8 @@ tools.mteto = { pts:[], cur:null,
       for (const w of G.bays){ const wm = mm(w) - 40, key = 'mod|' + (e.sys || 'octabr') + '|teto|' + wm, c = STD[wm], it = out.find(i => i.key === key); if (it){ it.q = Math.round((it.q + 1)*100)/100; continue; }
         out.push({ g, key, d:c ? `${loc} Octanorm travessa ${c} de ${wm} mm (teto, 50 × 16 mm, já com 2 travas Z 961/13)` : `${loc} Octanorm travessa Z 400 cortada em ${wm} mm + 2 × Z 961/13 (teto)`, u:'un', q:1 }); } }
   } catch(e){ console.warn('teto orçamento', e); } return out; }; }
-(function(){ const s = document.querySelector('.tool[data-tool="perg"]') || document.querySelector('.tool[data-tool="slab"]'); if (!s || document.querySelector('.tool[data-tool="mteto"]') || true) return;
-  const b = document.createElement('button'); b.className = 'tool'; b.dataset.tool = 'mteto'; b.title = 'Travessas de teto (Z 4xx) no topo dos montantes: clique de montante em montante';
+(function(){ const s = document.querySelector('.tool[data-tool="mdiag"]') || document.querySelector('.tool[data-tool="perg"]') || document.querySelector('.tool[data-tool="slab"]'); if (!s || document.querySelector('.tool[data-tool="mteto"]')) return;
+  const b = document.createElement('button'); b.className = 'tool'; b.dataset.tool = 'mteto'; b.title = 'Travessas de teto / pérgola Octanorm (fina Z 4xx ou larga 17,5 cm): clique de ponto em ponto';
   b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 8h18M3 16h18M3 8v8M12 8v8M21 8v8"/><path d="M3 8l9 8M12 8l9 8" stroke-dasharray="2 1.5"/></svg>'; b.addEventListener('click', () => setTool('mteto')); s.after(b); })();
 
 // ---------- diagonal de contraventamento, montante a montante (funciona na planta e no 3D) ----------
