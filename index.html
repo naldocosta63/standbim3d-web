@@ -20962,9 +20962,9 @@ function wfCurved(F, p, n0, n1, faces, lines, tag, noLines){ const da = (p.s1 - 
   // a normal das tampas aponta para fora: quadOut vira a normal para longe do centro passado (o gomo vizinho)
   if (!noLines) for (let j = 0; j < 4; j++) for (let i = 0; i < N; i++){ const u = S[i][j], v = S[i + 1][j]; lines.push(u.x, u.y, u.z, v.x, v.y, v.z); } }
 // sólido
-function wfSolid(Ly, inside){ const { F, P, B, b, n0, n1 } = Ly, faces = [], lines = [], tag = inside ? 'WFI' : 'WF';
+function wfSolid(Ly, inside, skip1, skip0){   // skip1/skip0: lado de n1/n0 coberto por chapa — a face do sarrafo voltada para a chapa não é desenhada (evita sarrafo furando a chapa à distância) const { F, P, B, b, n0, n1 } = Ly, faces = [], lines = [], tag = inside ? 'WFI' : 'WF';
   const W = (s, n, z) => wfPt(F, s, n, z);
-  const hex = k => { const c = k.reduce((a, p) => a.add(p), V3(0, 0, 0)).multiplyScalar(1/8); for (const q of [[0,2,6,4],[1,3,7,5],[0,1,5,4],[2,3,7,6],[0,1,3,2],[4,5,7,6]]) quadOut(faces, lines, q.map(i => k[i]), tag, c, inside); };
+  const hex = k => { const c = k.reduce((a, p) => a.add(p), V3(0, 0, 0)).multiplyScalar(1/8); for (const q of [[0,2,6,4],[1,3,7,5],[0,1,5,4],[2,3,7,6],[0,1,3,2],[4,5,7,6]]){ if ((skip0 && q[0] === 0 && q[1] === 1 && q[2] === 5) || (skip1 && q[0] === 2 && q[1] === 3)) continue; quadOut(faces, lines, q.map(i => k[i]), tag, c, inside); } };
   for (const p of P){ if (p.cv && F.arc){ wfCurved(F, p, n0, n1, faces, lines, tag, inside); continue; } const k = []; for (let i = 0; i < 8; i++) k.push(W(i & 1 ? p.s1 : p.s0, i & 2 ? n1 : n0, i & 4 ? p.z1 : p.z0)); hex(k); }
   for (const r of B){ const dn = r.Bp[0] - r.A[0], dz = r.Bp[1] - r.A[1], l = Math.hypot(dn, dz), pn = -dz/l*b/2, pz = dn/l*b/2, k = [];
     for (let i = 0; i < 8; i++){ const end = i & 4 ? r.Bp : r.A, sg = i & 2 ? 1 : -1; k.push(W(r.s + (i & 1 ? b/2 : -b/2), end[0] + sg*pn, end[1] + sg*pz)); } hex(k); }
@@ -20972,7 +20972,7 @@ function wfSolid(Ly, inside){ const { F, P, B, b, n0, n1 } = Ly, faces = [], lin
 { const f0 = wallTiltS; wallTiltS = function(S, w){ const r = f0.apply(this, arguments); try { if (S && !S._open && wfOn(w)){ /* S._open: sólido de um vão (o núcleo também passa a parede hospedeira): o quadro é só da parede */ const Ly = wfLayout(w); if (Ly){ const o = Ly.o;
         if (o.np){ const G = wfSolid(Ly, false); S.faces = G.faces; S.lines = G.lines; }
         else if (!wfDepth(w, o).left || !wfDepth(w, o).right){   // lado sem chapa (ex.: parede de lona de um lado só): a estrutura fica à vista; só as faces dos lados fechados ficam
-          const Dp = wfDepth(w, o), G = wfSolid(Ly, false), keep = S.faces.filter(f => (f.tag === 'L' && Dp.left) || (f.tag === 'R' && Dp.right)), ln = [];
+          const Dp = wfDepth(w, o), G = wfSolid(Ly, false, Dp.left, Dp.right), keep = S.faces.filter(f => (f.tag === 'L' && Dp.left) || (f.tag === 'R' && Dp.right)), ln = [];
           for (const f of keep) for (let i = 0; i < f.pts.length; i++){ const a = f.pts[i], b = f.pts[(i + 1)%f.pts.length]; ln.push(a.x, a.y, a.z, b.x, b.y, b.z); }
           // a chapa/lona vira uma lâmina com espessura (mínimo 6 mm) para aparecer também vista por trás, cobrindo os sarrafos
           const fl = wfFrameLayer(w), lay = side => (side === 'L' ? fl.L.slice(0, fl.i) : fl.L.slice(fl.i + 1)).reduce((a, l) => a + (+l.e || 0), 0), thick = [];
