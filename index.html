@@ -6636,7 +6636,7 @@ const FIX = {
   depurador:{ grp:'coz', name:'Depurador de ar (sem duto)', w:.6, d:.5, h:.12, off:1.38, icon:'<path d="M3 11h18v4H3z"/><path d="M6 15v1h12v-1"/><path d="M16 13h2"/><path d="M3 7h18" stroke-dasharray="2 2"/>' },
   aereo:{ grp:'coz', name:'Armário aéreo de cozinha', w:1.2, d:.35, h:.7, off:1.5, doors:3, icon:'<rect x="3" y="3" width="18" height="10" rx="1"/><path d="M9 3v10M15 3v10M7 10v2M11 10v2M17 10v2"/><path d="M3 17h18" stroke-dasharray="2 2"/>' },
   fogao:{ grp:'coz', name:'Fogão', w:.76, d:.65, h:.9, icon:'<rect x="4" y="4" width="16" height="17" rx="1"/><circle cx="9" cy="8" r="1.5"/><circle cx="15" cy="8" r="1.5"/><path d="M7 13h10v5H7z"/>' },
-  geladeira:{ grp:'coz', name:'Geladeira', w:.7, d:.7, h:1.8, icon:'<rect x="6" y="2" width="12" height="20" rx="1"/><path d="M6 9h12M9 5v2M9 12v3"/>' },
+  geladeira:{ grp:'ele', name:'Geladeira', w:.7, d:.7, h:1.8, icon:'<rect x="6" y="2" width="12" height="20" rx="1"/><path d="M6 9h12M9 5v2M9 12v3"/>' },
   tanque:{ grp:'coz', name:'Tanque', w:.6, d:.55, h:.85, icon:'<path d="M4 6h16v6H4z"/><path d="M10 12v9h4v-9M12 3v3"/>' },
   lavadora:{ grp:'coz', name:'Máquina de lavar', w:.6, d:.6, h:.85, icon:'<rect x="4" y="3" width="16" height="18" rx="1"/><circle cx="12" cy="13" r="4.5"/><path d="M7 6h3"/>' },
   casal:{ grp:'qto', name:'Cama de casal', w:1.38, d:1.88, h:.5, icon:'<path d="M3 20V9h18v11M3 15h18"/><path d="M6 12h5v3H6zM13 12h5v3h-5z"/>' },
@@ -6660,6 +6660,7 @@ const FIX = {
   tv:{ grp:'ele', name:'TV de parede', w:1.25, d:.06, h:.72, off:1, icon:'<rect x="2" y="5" width="20" height="12" rx="1"/><path d="M9 20h6"/>' },
   arcond:{ grp:'ele', name:'Ar-condicionado split', w:.85, d:.22, h:.3, off:2.1, icon:'<rect x="2" y="6" width="20" height="8" rx="2"/><path d="M5 11h14M8 17l-1 3M12 17v3M16 17l1 3"/>' },
   microondas:{ grp:'ele', name:'Micro-ondas', w:.5, d:.38, h:.3, off:.92, icon:'<rect x="3" y="6" width="18" height="12" rx="1"/><rect x="5" y="8" width="10" height="8"/><path d="M18 9v1M18 12v1"/>' },
+  frigobar:{ grp:'ele', name:'Frigobar (geladeira pequena)', w:.5, d:.5, h:.85, icon:'<rect x="7" y="6" width="10" height="15" rx="1"/><path d="M7 10h10M9.5 8v1M9.5 13v3"/>' },
   lavaloucas:{ grp:'ele', name:'Lava-louças', w:.6, d:.6, h:.85, icon:'<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M4 7h16M8 5h2"/>' },
   caixa:{ grp:'hid', name:"Caixa d'água (reservatório)", w:1.44, d:1.44, h:.86, off:.15, free:true, icon:'<path d="M5 7h14l-1 13H6z"/><ellipse cx="12" cy="7" rx="7" ry="2"/><path d="M9 4h6"/>' },
   aquecedor:{ grp:'hid', name:'Aquecedor de passagem a gás', w:.36, d:.2, h:.6, off:1.4, icon:'<rect x="7" y="3" width="10" height="15" rx="1"/><path d="M10 21v-3M14 21v-3M12 9c-1.5 1.5-1.5 3 0 4 1.5-1 1.5-2.5 0-4z"/>' },
@@ -6852,8 +6853,8 @@ function fixSolid2(el, box, prism, tap){ const w = el.w, d = el.d, h = el.h, k =
   else if (k === 'fogao'){ box(-w/2, w/2, 0, d, .06, h - .02, 'AP'); box(-w/2 + .02, w/2 - .02, .02, d - .02, 0, .06, 'DK', true); box(-w/2, w/2, 0, d, h - .02, h, 'DK');
     for (const [x, y] of [[-w/4, d*.3], [w/4, d*.3], [-w/4, d*.68], [w/4, d*.68]]) prism(ovalPts(x, y, .055, .055, 2, 16), h, h + .015, 'MT');
     box(-w/2 + .06, w/2 - .06, d - .004, d + .002, .15, h - .22, 'DK'); box(-w/2 + .1, w/2 - .1, d + .002, d + .025, h - .2, h - .18, 'MT'); }
-  else if (k === 'geladeira'){ const zs = h*.68; box(-w/2, w/2, 0, d - .03, 0, h, 'AP'); box(-w/2, w/2, d - .03, d, .02, zs - .01, 'AP'); box(-w/2, w/2, d - .03, d, zs + .01, h, 'AP');
-    for (const [z0, z1] of [[zs - .45, zs - .08], [zs + .08, Math.min(h - .08, zs + .45)]]) box(w/2 - .08, w/2 - .05, d, d + .04, z0, z1, 'MT'); }
+  else if (k === 'geladeira' || k === 'frigobar'){ const sc = k === 'frigobar' ? .4 : 1, zs = h*(k === 'frigobar' ? .78 : .68); box(-w/2, w/2, 0, d - .03, 0, h, 'AP'); box(-w/2, w/2, d - .03, d, .02, zs - .01, 'AP'); box(-w/2, w/2, d - .03, d, zs + .01, h, 'AP');
+    for (const [z0, z1] of [[zs - .45*sc, zs - .08*sc], [zs + .08*sc, Math.min(h - .08*sc, zs + .45*sc)]]) box(w/2 - .08, w/2 - .05, d, d + .04, z0, z1, 'MT'); }
   else if (k === 'tanque'){ prism(ovalPts(0, .15, .1, .09, 3), 0, h - .3, 'CE'); box(-w/2, w/2, 0, d, h - .3, h - .27, 'CE'); box(-w/2, w/2, 0, .05, h - .27, h, 'CE'); box(-w/2, w/2, d - .05, d, h - .27, h, 'CE'); box(-w/2, -w/2 + .05, .05, d - .05, h - .27, h, 'CE'); box(w/2 - .05, w/2, .05, d - .05, h - .27, h, 'CE'); tap(0, .03, h, .14); }
   else if (k === 'lavadora'){ box(-w/2, w/2, 0, d, 0, h, 'AP'); box(-w/2, w/2, 0, .12, h, h + .1, 'AP');
     const F = fixFrame(el), zc = h*.45, pts = ovalPts(0, zc, .19, .19, 2, 24).map(q => F.W(q[0], d + .004, q[1])); prismFront(el, pts); }
@@ -6999,7 +7000,7 @@ function fixPlan(el){ const F = fixFrame(el), w = el.w, d = el.d, k = el.kind, o
   else if (k === 'banco') out.push({ pts:P(ovalPts(0, d/2, w/2, w/2, 2, 24)), closed:true }, { pts:P(ovalPts(0, d/2, w*.36, w*.36, 2, 20)), closed:true, dash:true });
   else if (k === 'aereo'){ out.push({ pts:R(-w/2, w/2, 0, d), closed:true, dash:true }, { pts:P([[-w/2, 0], [w/2, d]]), dash:true }); }   // acima do corte: tracejado
   else if (k === 'fogao'){ out.push({ pts:R(-w/2, w/2, 0, d), closed:true }); for (const [x, y] of [[-w/4, d*.3], [w/4, d*.3], [-w/4, d*.68], [w/4, d*.68]]) out.push({ pts:P(ovalPts(x, y, .07, .07, 2, 16)), closed:true }); }
-  else if (k === 'geladeira' || k === 'lavadora'){ out.push({ pts:R(-w/2, w/2, 0, d), closed:true }, { pts:P([[-w/2, 0], [w/2, d]]) }); if (k === 'lavadora') out.push({ pts:P(ovalPts(0, d/2, w*.3, w*.3, 2, 20)), closed:true }); }
+  else if (k === 'geladeira' || k === 'frigobar' || k === 'lavadora'){ out.push({ pts:R(-w/2, w/2, 0, d), closed:true }, { pts:P([[-w/2, 0], [w/2, d]]) }); if (k === 'lavadora') out.push({ pts:P(ovalPts(0, d/2, w*.3, w*.3, 2, 20)), closed:true }); }
   else if (k === 'tanque') out.push({ pts:R(-w/2, w/2, 0, d), closed:true }, { pts:R(-w/2 + .05, w/2 - .05, .05, d - .05), closed:true });
   else if (k === 'casal' || k === 'solteiro'){ out.push({ pts:R(-w/2, w/2, 0, d), closed:true }, { pts:R(-w/2, w/2, 0, .05), closed:true }); const np = k === 'casal' ? 2 : 1, pw = (w - .1)/np;
     for (let i=0;i<np;i++){ const x0 = -w/2 + .05 + i*pw; out.push({ pts:R(x0 + .02, x0 + pw - .02, .1, .45), closed:true }); } out.push({ pts:P([[-w/2, .6], [w/2, .6]]) }); }
@@ -12274,7 +12275,7 @@ function eleQDDiagram(out, x, y, g, sfx = ''){ const m = mmW, Q = eleLoadTable(g
     if (hit && Object.values(D.bim.el).some(e => e.type === 'elp')){ for (const l of Object.values(D.bim.el)) if (isLumL(l) && l.sw && !D.bim.el[l.sw]){ delete l.sw; delete l.swk; } eleCircuits(); afterEdit(); } return r; }; }
 
 // ---------- aparelhos que precisam de TUE: entram (e saem) sozinhos depois que o projeto já tem quadro ----------
-const ELE_FIXTUE = { arcond:[2.2, 1400, 'ar-condicionado', 1], chuveiro:[2.2, 5500, 'chuveiro', 0], lavadora:[1.1, 1000, 'máquina de lavar', 1], microondas:[1.3, 1500, 'micro-ondas', 1], lavaloucas:[.3, 1500, 'lava-louças', 1], coifap:[2.3, 250, 'coifa', 0], coifai:[2.3, 250, 'coifa', 0], coifavi:[2.3, 250, 'coifa', 0], coifavp:[2.3, 250, 'coifa', 0], depurador:[1.9, 150, 'depurador de ar', 0] };
+const ELE_FIXTUE = { arcond:[2.2, 1400, 'ar-condicionado', 1], chuveiro:[2.2, 5500, 'chuveiro', 0], lavadora:[1.1, 1000, 'máquina de lavar', 1], microondas:[1.3, 1500, 'micro-ondas', 1], lavaloucas:[.3, 1500, 'lava-louças', 1], geladeira:[.3, 300, 'geladeira', 1], frigobar:[.3, 100, 'frigobar', 1], coifap:[2.3, 250, 'coifa', 0], coifai:[2.3, 250, 'coifa', 0], coifavi:[2.3, 250, 'coifa', 0], coifavp:[2.3, 250, 'coifa', 0], depurador:[1.9, 150, 'depurador de ar', 0] };
 // aparelho precisa de TUE independente de pavimento oculto ou de a planta esconder as peças (só não a peça a demolir)
 const eleNeedsTue = f => f && f.type === 'fix' && ELE_FIXTUE[f.kind] && !(f.kind === 'chuveiro' && f.aq === 'gas') && !(typeof phaseOf === 'function' && phaseOf(f) === 'dem');
 function eleAllWallFp(){ const L = D.bim.levels || [], vis = L.map(l => l.vis); L.forEach(l => l.vis = true); try { return wallFootprints(); } finally { L.forEach((l, i) => { if (vis[i] === undefined) delete l.vis; else l.vis = vis[i]; }); } }
@@ -21162,7 +21163,8 @@ const STAND_SAMPLE_TXT = "{\"format\":\"riscobim3d\",\"version\":2,\"name\":\"Ex
 const STAND_HIDE_TOOLS = ['ftg', 'roof'];
 for (const t of STAND_HIDE_TOOLS){ const b = document.querySelector(`[data-tool="${t}"]`); if (b) b.style.display = 'none'; }
 // bibliotecas residenciais da barra superior que não servem a estande (ficam: cozinha e serviço/copa, sala e jantar, escritório, eletros, vegetação)
-for (const seg of document.querySelectorAll('.libseg')){ const b = seg.querySelector('.libmore'), t = b && (b.title || seg.getAttribute('aria-label') || ''); if (/^(Banheiro|Quarto|Garagem)$/.test(t)) seg.style.display = 'none'; }
+for (const seg of document.querySelectorAll('.libseg')){ const b = seg.querySelector('.libmore'), t = b && (b.title || seg.getAttribute('aria-label') || ''); if (/^(Banheiro|Quarto|Garagem|Cozinha e serviço|Escritório)$/.test(t)) seg.style.display = 'none'; }
+{ const st = document.createElement('style'); st.textContent = '.libseg[aria-label="Hidráulica"] .libt:not([data-lib="hpt"]), .libseg[aria-label="Eletros"] .libt[data-lib="fix_lavaloucas"]{display:none!important}'; document.head.appendChild(st); }   // menus: sem Cozinha/Escritório; Hidráulica só com Ponto de água; Eletros sem lava-louças
 // itens de menu de módulos que ficaram fora do build
 for (const a of ['clash']){ const b = document.querySelector(`[data-act="${a}"]`); if (b) b.style.display = 'none'; }
 { const c = document.getElementById('sampleChip'); if (c) c.textContent = 'Estande de exemplo'; }
