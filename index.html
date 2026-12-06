@@ -1,9 +1,6 @@
 <!doctype html>
 <html lang="pt-BR" translate="no" class="notranslate">
 <head>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script>window.RC3D_ACESSO = { plano: "standbim3d" };</script>
-<script src="https://rc3dlabs.com/rc3d-acesso.js"></script>
 <meta name="google" content="notranslate">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -21781,7 +21778,8 @@ try { for (const k of ['standbim3d.bim', 'risco3d.bim']){ const p = JSON.parse(l
 const mwSys = el => MW_SYS[el && el.sys] || MW_SYS.octanorm;
 function mwDiag(dx, dy, t){ const q = Math.abs(Math.atan2(dy, dx))/(Math.PI/4), r = Math.round(q); return Math.abs(q - r) < (t || .01) && r % 2 === 1; }
 function mwDiagMod(S){ const x = (S.sizes || [])[0]; return x >= 1.35 && x <= 1.5 ? x : 0; }
-const mwVao = el => new Set(String(el.vao || '').split(/[,;\s]+/).map(x => +x).filter(x => x > 0));
+const mwPor = el => (el && el.fb > 0) ? new Set() : new Set(String(el.por || '').split(/[,;\s]+/).map(x => +x).filter(x => x > 0));   // módulos com porta (não vale em testeira)
+const mwVao = el => new Set([...String(el.vao || '').split(/[,;\s]+/).map(x => +x).filter(x => x > 0), ...mwPor(el)]);   // a porta ocupa um vão aberto: sem painel e sem travessa de baixo
 const mwVid = el => new Set(String(el.vid || '').split(/[,;\s]+/).map(x => +x).filter(x => x > 0));
 const mwCm = x => String(Math.round(x*100));
 
@@ -21798,7 +21796,7 @@ function mwLay(el){ const S = mwSys(el), A = el.a, B = el.b; if (!A || !B) retur
   return { S, A, u, n, L, m, h, bays, s, std }; }
 const mwZ0 = el => lvlById(el.lvl).z + (+el.off || 0);
 
-function mwSolid(el){ const G = mwLay(el); if (!G) return null; const { S, A, u, n, h, bays, s, L } = G, z0 = mwZ0(el), z1 = z0 + h, faces = [], lines = [], V = mwVao(el), VG = mwVid(el), fill = el.fill || S.fill, hs = S.sec/2, rl = S.rail;
+function mwSolid(el){ const G = mwLay(el); if (!G) return null; const { S, A, u, n, h, bays, s, L } = G, z0 = mwZ0(el), z1 = z0 + h, faces = [], lines = [], V = mwVao(el), VG = mwVid(el), PO = mwPor(el), fill = el.fill || S.fill, hs = S.sec/2, rl = S.rail;
   const P = (ss, w) => ({ x:A[0] + u.x*ss + n.x*w, y:A[1] + u.y*ss + n.y*w});
   const box = (s0, s1, w0, w1, za, zb, tag) => { if (s1 - s0 < .002 || zb - za < .002) return; const pts = [P(s0, w0), P(s1, w0), P(s1, w1), P(s0, w1)]; let q = pts.map(p => ({ p, out:true, v:true, tag })); if (area2(pts) < 0) q = q.reverse();
     const T = solidFrom(q, za, zb); for (const f of T.faces) f.tag = tag; faces.push(...T.faces); lines.push(...T.lines); };
@@ -21812,7 +21810,12 @@ function mwSolid(el){ const G = mwLay(el); if (!G) return null; const { S, A, u,
   else { mwPostInfo(el, G).forEach(pi => { if (mwCovered(el, pi)) return; const c = pi.c, zl = pi.zl; if (S.oct) oct(c, zl, z1, 'MP'); else box(Math.max(0, c - hs), Math.min(L, c + hs), -hs, hs, zl, z1, 'MP'); });   // Octanorm: prumos nos eixos, travessas entre eles, painel nos canais
     bays.forEach((w, i) => { const a = s[i] + hs, b = s[i + 1] - hs, open = V.has(i + 1); box(a, b, -dd, dd, z1 - rt, z1, 'MP'); if (!open) box(a, b, -dd, dd, zbb, zbb + rb, 'MP');
       if (!open && VG.has(i + 1)){ const gz0 = zbb + rb, gz1 = z1 - rt, zm = (gz0 + gz1)/2, gt = .004; box(a, b, -dd, dd, zm - rb/2, zm + rb/2, 'MP'); box(a - .01, b + .01, -gt/2, gt/2, gz0, zm - rb/2, 'GL'); box(a - .01, b + .01, -gt/2, gt/2, zm + rb/2, gz1, 'GL'); }   // vidro de 4 mm em baguete, sempre com travessa no meio
-      else if (!open && fill !== 'vazado'){ const t = fill === 'tecido' ? .01 : S.pe; box(a - .01, b + .01, -t/2, t/2, zbb + rb, z1 - rt, 'MN'); } }); }
+      else if (!open && fill !== 'vazado'){ const t = fill === 'tecido' ? .01 : S.pe; box(a - .01, b + .01, -t/2, t/2, zbb + rb, z1 - rt, 'MN'); }
+      if (PO.has(i + 1)){   // porta: folha fechada no vão, com montantes laterais, travessas de cima/baixo e travessa no centro (como os vãos de vidro), painel ou vidro e puxador
+        const fs = .045, aa = a + .003, bb = b - .003, lz0 = zb0 + .005, lz1 = z1 - rt - .003, zm = (lz0 + lz1)/2, glassD = el.portipo === 'vidro', t = glassD ? .004 : S.pe, hingeA = el.pdob !== 'b';
+        box(aa, aa + fs, -dd, dd, lz0, lz1, 'MP'); box(bb - fs, bb, -dd, dd, lz0, lz1, 'MP'); box(aa + fs, bb - fs, -dd, dd, lz0, lz0 + rb, 'MP'); box(aa + fs, bb - fs, -dd, dd, lz1 - rb, lz1, 'MP'); box(aa + fs, bb - fs, -dd, dd, zm - rb/2, zm + rb/2, 'MP');
+        box(aa + fs - .01, bb - fs + .01, -t/2, t/2, lz0 + rb, zm - rb/2, glassD ? 'GL' : 'MN'); box(aa + fs - .01, bb - fs + .01, -t/2, t/2, zm + rb/2, lz1 - rb, glassD ? 'GL' : 'MN');
+        const hx = hingeA ? bb - fs/2 : aa + fs/2, zh = Math.min(lz1 - .15, zb0 + 1.0); box(hx - .01, hx + .01, -dd - .03, dd + .03, zh - .07, zh + .07, 'MP'); } }); }
   return { faces, lines, z0, z1 }; }
 { const f0 = structSolid; structSolid = el => el.type === 'mwall' ? mwSolid(el) : f0(el); }
 { const f0 = bimDefaultMat; bimDefaultMat = (el, tag) => el && el.type === 'mwall' ? (tag === 'GL' ? MW_MAT.glass : tag === 'MN' ? ((el.fill || mwSys(el).fill) === 'tecido' ? MW_MAT.tec : MW_MAT.pan) : MW_MAT.alu) : f0(el, tag); }
@@ -21826,10 +21829,10 @@ function mwSolid(el){ const G = mwLay(el); if (!G) return null; const { S, A, u,
     bimGrip = { g, snap:cloneModel(D), base:g.w.clone(), targets:[{ set:p => { el[g.k ? 'b' : 'a'] = [p.x, p.y]; } }], cur:null, abuts:[] }; freezeSnap = true; setStatus(); }; }
 
 // quantitativos de uma parede
-function mwBuild(el){ const G = mwLay(el); if (!G) return null; const { S, bays, h } = G, V = mwVao(el), fill = el.fill || S.fill, rails = [], panels = []; let area = 0;
+function mwBuild(el){ const G = mwLay(el); if (!G) return null; const { S, bays, h } = G, V = mwVao(el), fill = el.fill || S.fill, rails = [], panels = [], doors = []; let area = 0;
   const fr = S.type === 'frame', foot = fr || el.testeira ? 0 : (S.foot || 0), hv = Math.max(.05, (+el.fb > 0 ? +el.fb + (S.railBot || S.rail) : h - foot) - ((S.railTop || S.rail) + (S.railBot || S.rail)));
-  const VGb = mwVid(el), glass = []; bays.forEach((w, i) => { if (!fr){ rails.push(w); if (!V.has(i + 1)) rails.push(w); } if (!fr && !V.has(i + 1) && VGb.has(i + 1)){ glass.push(w); rails.push(w); } else if (fill !== 'vazado' && !V.has(i + 1)){ panels.push(w); area += w*hv; } });
-  return { S, G, fill, glass, n:bays.length, posts:fr ? 0 : mwPostInfo(el, G).filter(p => !mwCovered(el, p)).length, rails, panels, area, h, hv, len:G.L, fr, std:G.std }; }
+  const VGb = mwVid(el), glass = []; const POb = mwPor(el); bays.forEach((w, i) => { if (!fr && POb.has(i + 1)) doors.push({ w, i, glass:el.portipo === 'vidro' }); if (!fr){ rails.push(w); if (!V.has(i + 1)) rails.push(w); } if (!fr && !V.has(i + 1) && VGb.has(i + 1)){ glass.push(w); rails.push(w); } else if (fill !== 'vazado' && !V.has(i + 1)){ panels.push(w); area += w*hv; } });
+  return { S, G, fill, glass, doors, n:bays.length, posts:fr ? 0 : mwPostInfo(el, G).filter(p => !mwCovered(el, p)).length, rails, panels, area, h, hv, len:G.L, fr, std:G.std }; }
 
 // ---------- ferramenta: cadeia de segmentos, encaixando o comprimento nos módulos ----------
 // parede em diagonal (45°): a direção é puxada para os múltiplos de 45° (tolerância de 6°) e, nos sistemas com vão de 1,40 m, o módulo passa a ser 1,40 m (travessa de 1360 mm)
@@ -21873,17 +21876,20 @@ tools.mwall = {
     $('#infoMeta').innerHTML = 'Comprimento <b>' + fmtN(B.reduce((a, b) => a + b.len, 0)) + ' m</b> · <b>' + B.reduce((a, b) => a + b.n, 0) + '</b> módulos · <b>' + B.reduce((a, b) => a + (b.fr ? b.n : b.posts), 0) + '</b> ' + (B.length && B.every(b => b.fr) ? 'quadros' : 'prumos') + ' · <b>' + B.reduce((a, b) => a + b.panels.length, 0) + '</b> painéis (<b>' + fmtN(B.reduce((a, b) => a + b.area, 0)) + ' m²</b>)';
     let h = row('Sistema', sel_('xmsys', same(e => e.sys || 'octanorm'), Object.entries(MW_SYS).map(([k, v]) => [k, v.n]))) + row('Altura', num('xmh', same(e => +e.h || mwSys(e).h[0]))) + row('Módulo (m)', num('xmmod', same(e => +e.mod || mwSys(e).mod)))
       + row('Fechamento', sel_('xmfill', same(e => e.fill || mwSys(e).fill), MW_FILL)) + row('Módulos abertos (nº)', `<input data-p="xmvao" value="${esc(same(e => e.vao || '') === undefined ? '' : (same(e => e.vao || '') || ''))}" placeholder="ex.: 3,4" autocomplete="off">`)
-      + row('Módulos de vidro (nº)', `<input data-p="xmvid" value="${esc(same(e => e.vid || '') === undefined ? '' : (same(e => e.vid || '') || ''))}" placeholder="ex.: 2,3" autocomplete="off">`) + row('Orçar como', sel_('xmloc', same(e => e.loc === 'compra' ? 'compra' : 'aluga'), MW_LOC)) + row('Acabamento do painel', `<select data-p="xmmat">${pergMatOpts(same(e => e.mat && D.mats[e.mat] ? e.mat : 'def')).replace('Pinus (padrão)', 'Padrão do sistema')}</select>`);
-    const Pn = $('#infoProps'); Pn.innerHTML = h + '<div class="hint" style="margin:4px 0">Medidas de perfil e painel são nominais do catálogo; confira com o fornecedor. Módulos abertos ficam sem painel e sem travessa de baixo (passagem), contados a partir do ponto inicial. Arraste as pontas para mudar o comprimento.</div>'; Pn.hidden = false;
+      + row('Módulos de vidro (nº)', `<input data-p="xmvid" value="${esc(same(e => e.vid || '') === undefined ? '' : (same(e => e.vid || '') || ''))}" placeholder="ex.: 2,3" autocomplete="off">`)
+      + row('Módulos com porta (nº)', `<input data-p="xmpor" value="${esc(same(e => e.por || '') === undefined ? '' : (same(e => e.por || '') || ''))}" placeholder="ex.: 2" autocomplete="off">`)
+      + row('Porta: folha', sel_('xmportipo', same(e => e.portipo === 'vidro' ? 'vidro' : 'painel'), [['painel', 'painel octanorm (travessa no centro)'], ['vidro', 'vidro com travessa no centro']])) + row('Porta: dobradiça', sel_('xmpdob', same(e => e.pdob === 'b' ? 'b' : 'a'), [['a', 'no início do módulo'], ['b', 'no fim do módulo']])) + row('Porta: abre para', sel_('xmpabre', same(e => +e.pabre < 0 ? -1 : 1), [[1, 'o lado esquerdo da parede (a→b)'], [-1, 'o lado direito da parede (a→b)']])) + row('Orçar como', sel_('xmloc', same(e => e.loc === 'compra' ? 'compra' : 'aluga'), MW_LOC)) + row('Acabamento do painel', `<select data-p="xmmat">${pergMatOpts(same(e => e.mat && D.mats[e.mat] ? e.mat : 'def')).replace('Pinus (padrão)', 'Padrão do sistema')}</select>`);
+    const Pn = $('#infoProps'); Pn.innerHTML = h + '<div class="hint" style="margin:4px 0">Medidas de perfil e painel são nominais do catálogo; confira com o fornecedor. Módulos abertos ficam sem painel e sem travessa de baixo (passagem), contados a partir do ponto inicial. Módulo com porta: folha fechada no vão (largura do módulo), com travessa no centro; serve para vãos de 1 m e de 0,70 m (diagonal). Arraste as pontas para mudar o comprimento.</div>'; Pn.hidden = false;
     btn('Inverter sentido', () => { pushUndo(); for (const e of list){ const t = e.a; e.a = e.b; e.b = t; } afterEdit(); updateInfo(); }, 'Troca o ponto inicial: muda de que ponta se contam os módulos abertos e a sobra cortada');
     btn('Virar testeira 0,55 m', () => mwFace(list, .55), 'Para a frente do estande: montantes até 2,75 m, com a faixa de painel TS só nos 0,55 m de cima e aberto embaixo');
     btn('Virar testeira 1,10 m', () => mwFace(list, 1.1), 'O mesmo, com a faixa de 1,10 m e montantes até 3,30 m');
     btn('Voltar a parede inteira', () => mwFace(list, 0), 'Desfaz a testeira: parede de 2,20 m com painel até embaixo');
      }; }
-{ const f0 = applyStructProp; applyStructProp = function(p, raw){ if (!/^xm(sys|h|mod|fill|vao|vid|loc|mat)$/.test(p)) return f0.apply(this, arguments); const list = bimSelEls().filter(e => e.type === 'mwall'); if (!list.length) return;
+{ const f0 = applyStructProp; applyStructProp = function(p, raw){ if (!/^xm(sys|h|mod|fill|vao|vid|por|portipo|pdob|pabre|loc|mat)$/.test(p)) return f0.apply(this, arguments); const list = bimSelEls().filter(e => e.type === 'mwall'); if (!list.length) return;
     if (p === 'xmmat'){ if (raw === '') return; pergMatResolve(raw, id => { pushUndo(); for (const e of list){ if (id) e.mat = id; else delete e.mat; } afterEdit(); if (typeof save === 'function') save(); updateInfo(); }); if (raw === '+cor') updateInfo(); return; }
     const k = p.slice(2);
-    if (k === 'vao' || k === 'vid'){ pushUndo(); for (const e of list){ const v = String(raw || '').replace(/[^0-9,;\s]/g, '').trim(); if (v) e[k] = v; else delete e[k]; } afterEdit(); updateInfo(); return; }
+    if (k === 'vao' || k === 'vid' || k === 'por'){ pushUndo(); for (const e of list){ const v = String(raw || '').replace(/[^0-9,;\s]/g, '').trim(); if (v) e[k] = v; else delete e[k]; } afterEdit(); updateInfo(); return; }
+    if (k === 'portipo' || k === 'pdob' || k === 'pabre'){ pushUndo(); for (const e of list){ if (k === 'portipo'){ if (raw === 'vidro') e.portipo = 'vidro'; else delete e.portipo; } else if (k === 'pdob'){ if (raw === 'b') e.pdob = 'b'; else delete e.pdob; } else { if (+raw < 0) e.pabre = -1; else delete e.pabre; } } afterEdit(); updateInfo(); return; }
     if (raw === '') return; let v = raw;
     if (k === 'h' || k === 'mod'){ v = parseLen(raw); if (v === null || !isFinite(v) || v < .1){ updateInfo(); return; } }
     pushUndo(); for (const e of list){ if (k === 'sys' && !MW_SYS[v]) continue; e[k] = v; } afterEdit(); updateInfo(); }; }
@@ -21898,6 +21904,10 @@ tools.mwall = {
           for (const pi of mwPostInfo(el, G)){ if (mwCovered(el, pi)) continue; const q = rr.map(([a, w]) => P(pi.c + a, w)), pr = pi.zl > cz;
             for (let i = 0; i < 8; i++){ const a = q[i], b = q[(i + 1) % 8]; if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-6) continue; out.push({ k:'line', a, b, w:pr ? .13 : .25, dash:pr ? [2, 1] : null, col:pr ? '#555' : '#111', ly:'MODULAR' }); } } }
         bays.forEach((w, i) => { if (V.has(i + 1) || fill === 'vazado') return; const t = fill === 'tecido' ? .005 : S.pe/2; ring(s[i] + (S.type === 'frame' ? S.rail : hs), s[i + 1] - (S.type === 'frame' ? S.rail : hs), t, bandZ > cz); });
+        { const PO = mwPor(el); if (PO.size && S.type !== 'frame'){ const sg = +el.pabre < 0 ? -1 : 1, hA = el.pdob !== 'b';   // porta na planta: folha aberta a 90° e arco de giro
+            bays.forEach((w, i) => { if (!PO.has(i + 1)) return; const Wd = w - S.sec - .006, hp = hA ? s[i] + hs + .003 : s[i + 1] - hs - .003, dir = hA ? 1 : -1, C = P(hp, 0), leaf = P(hp, sg*Wd), segs = 14;
+              out.push({ k:'line', a:C, b:leaf, w:.35, col:'#111', ly:'MODULAR' }); let prev = P(hp + dir*Wd, 0);
+              for (let q = 1; q <= segs; q++){ const t = q/segs*Math.PI/2, pt = P(hp + dir*Wd*Math.cos(t), sg*Wd*Math.sin(t)); out.push({ k:'line', a:prev, b:pt, w:.13, col:'#555', dash:[2, 1], ly:'MODULAR' }); prev = pt; } }); } }
         const mid = P(G.L/2, -.18);  }
     } catch(e){ console.warn('parede modular planta', e); } return R; }; }
 
@@ -22059,6 +22069,13 @@ function mbSolid(el){ return mbWith([el], () => { const faces = [], lines = [], 
     for (const e of E){ const b = mwBuild(e); if (!b || !b.glass.length) continue; const S = b.S, rb = S.railBot || S.rail || .05, loc = e.loc === 'compra' ? 'Aquisição' : 'Locação', H = (b.hv - rb)/2;
       for (const w of b.glass){ const W = w - S.sec; add('mod|vidro|' + mm(W) + 'x' + mm(H), loc + ' vidro temperado 4 mm de ' + fmtN(W) + ' × ' + fmtN(H) + ' m (2 por módulo de vidro, uma folha acima e outra abaixo da travessa do meio)', 'un', 2); add('mod|baguete', loc + ' baguete plástico para vidro de 4 mm (contorno das folhas)', 'm', 4*(W + H)); } }
   } catch(err){ console.warn('vidro orçamento', err); } return out; }; }
+// ---------- porta octanorm: folha, dobradiças e fechadura (orçamento) ----------
+{ const f0 = budgetItems; budgetItems = function(){ const out = f0.apply(this, arguments); try {
+    const E = [...bimCache.values()].map(c => c.el).filter(e => e.type === 'mwall' && mwPor(e).size && (typeof phaseOf !== 'function' || phaseOf(e) === 'new')); if (!E.length) return out;
+    const g = BG('Cenografia: sistema modular'), r2 = x => Math.round(x*100)/100, mm = x => Math.round(x*1000), add = (key, d, u, q) => { const it = out.find(i => i.key === key); if (it){ it.q = r2(it.q + q); return; } out.push({ g, key, d, u, q:u === 'un' ? q : r2(q) }); };
+    for (const e of E){ const b = mwBuild(e); if (!b || !b.doors.length) continue; const S = b.S, loc = e.loc === 'compra' ? 'Aquisição' : 'Locação', fh = b.h - ((S.foot && !e.testeira) ? S.foot : 0) - (S.railTop || S.rail) - .008;
+      for (const dr of b.doors){ const W = dr.w - S.sec - .006; add('mod|porta|' + (dr.glass ? 'vd|' : 'pn|') + mm(W) + 'x' + mm(fh), loc + ' porta ' + S.n + ' de ' + fmtN(W) + ' × ' + fmtN(fh) + ' m (quadro de alumínio, travessa no centro, ' + (dr.glass ? 'vidro temperado 4 mm' : 'painel') + ')', 'un', 1); add('mod|porta|dob', loc + ' dobradiça de porta (3 por folha)', 'un', 3); add('mod|porta|fech', loc + ' fechadura com puxador para porta', 'un', 1); } }
+  } catch(err){ console.warn('porta orçamento', err); } return out; }; }
 // ---------- prateleira de parede: tampo de MDF branco 18 mm + 2 suportes, em qualquer altura, ao longo de uma parede ----------
 STRUCT.mprat = 'Prateleira de parede'; BIM_SPATIAL.add('mprat');
 bimPref.mod.pz = bimPref.mod.pz || 1.5; bimPref.mod.pdep = bimPref.mod.pdep || .3;
@@ -22119,13 +22136,18 @@ tools.mprat = { st:0, a:null, b:null, cur:null,
 // ---------- caderno de peças numeradas + livro de montagem e desmontagem (PDF) ----------
 const MB_BEAM = [[.5, 'Z 415', 455, 'Z 514'], [.7, 'Z 420', 660, 'Z 519'], [1, 'Z 425', 950, 'Z 524'], [1.4, 'Z 430', 1360, 'Z 529']];
 function mpBeam(w){ for (const b of MB_BEAM) if (Math.abs(b[0] - w) < .011) return b; return null; }
-function mwPieces(el, code){ const b = mwBuild(el); if (!b) return null; const { S, G } = b, V = mwVao(el), VG = mwVid(el), mm = x => Math.round(x*1000), P = [], cnt = {};
+function mwPieces(el, code){ const b = mwBuild(el); if (!b) return null; const { S, G } = b, V = mwVao(el), VG = mwVid(el), PO = mwPor(el), mm = x => Math.round(x*1000), P = [], cnt = {};
   const add = (k, name, dim, ex) => { cnt[k] = (cnt[k] || 0) + 1; const p = Object.assign({ code:code + '-' + k + cnt[k], name, dim }, ex || {}); P.push(p); return p; };
   if (S.type === 'frame'){ G.bays.forEach(w => add('Q', 'Quadro beMatrix b62', mm(w) + ' × ' + mm(G.h) + ' mm')); return { P, posts:[] }; }
   const posts = []; mwPostInfo(el, G).forEach(pi => { if (mwCovered(el, pi)) return; posts.push(add('M', 'Montante octogonal ' + mm(S.sec) + ' × ' + mm(S.sec) + ' mm', mm(pi.zh - pi.zl) + ' mm', { x:pi.x, y:pi.y })); });
   const top5 = !!S.railTop;
   G.bays.forEach((w, i) => { const bm = mpBeam(w), open = V.has(i + 1), gl = VG.has(i + 1), L = bm ? bm[2] + ' mm' : mm(w - S.sec) + ' mm (cortada)';
-    add('TS', 'Travessa superior ' + (bm ? bm[top5 ? 3 : 1] : (top5 ? 'Z 5xx' : 'Z 4xx')), L); if (open) return; add('TI', 'Travessa inferior ' + (bm ? bm[1] : 'Z 4xx'), L);
+    add('TS', 'Travessa superior ' + (bm ? bm[top5 ? 3 : 1] : (top5 ? 'Z 5xx' : 'Z 4xx')), L);
+    if (PO.has(i + 1)){ const fw = mm(w - S.sec - .006), fh = mm(b.h - ((S.foot && !el.testeira) ? S.foot : 0) - (S.railTop || S.rail) - .008), gd = el.portipo === 'vidro', hv2 = (fh/1000 - 2*(S.railBot || S.rail || .05) - (S.railBot || S.rail || .05))/2;
+      add('PT', 'Folha de porta octanorm (quadro de alumínio, montantes de 45 mm)', fw + ' × ' + fh + ' mm'); add('TM', 'Travessa do meio da porta ' + (bm ? bm[1] : 'Z 4xx'), mm(w - S.sec - .096) + ' mm');
+      if (gd){ const vd = mm(w - S.sec - .096 + .02) + ' × ' + mm(hv2 + .02) + ' mm'; add('V', 'Vidro temperado 4 mm (folha da porta)', vd); add('V', 'Vidro temperado 4 mm (folha da porta)', vd); add('BG', 'Baguete plástico para 2 folhas de vidro', 'jogo'); } else { const pd = mm(w - S.sec - .096 + .02) + ' × ' + mm(hv2 + .02) + ' mm'; add('PN', 'Painel TS da porta', pd); add('PN', 'Painel TS da porta', pd); }
+      add('DB', 'Dobradiça de porta octanorm', '3 un.'); add('FE', 'Fechadura com puxador', 'jogo'); return; }
+    if (open) return; add('TI', 'Travessa inferior ' + (bm ? bm[1] : 'Z 4xx'), L);
     if (gl){ const H = (b.hv - (S.railBot || S.rail || .05))/2, vd = mm(w - S.sec) + ' × ' + mm(H) + ' mm'; add('TM', 'Travessa do meio ' + (bm ? bm[1] : 'Z 4xx'), L); add('V', 'Vidro temperado 4 mm', vd); add('V', 'Vidro temperado 4 mm', vd); add('BG', 'Baguete plástico para 2 folhas de vidro', 'jogo'); return; }
     if (b.fill !== 'vazado') add('PN', 'Painel TS' + (b.fill === 'tecido' ? ' (tecido)' : ''), mm(w - S.sec) + ' × ' + mm(b.hv) + ' mm'); });
   return { P, posts }; }
@@ -22148,6 +22170,7 @@ function mwSteps(it){ const by = k => it.P.filter(p => new RegExp('-' + k + '\\d
     if (Q.length){ s.push('Montar os quadros ' + rng(Q) + ' lado a lado, ligando-os com os conectores, e fixar ao piso.'); }
     else { s.push('Posicionar e prumar os montantes ' + rng(M) + ' (' + M.length + ' un.) sobre os eixos, um por módulo.' + (it.kind === 'testeira' ? ' Só os montantes das pontas chegam ao piso; os demais ficam na faixa superior e são travados pelas diagonais.' : ''));
       if (TI.length) s.push('Encaixar as travessas inferiores ' + rng(TI) + ' entre os montantes.'); if (PN.length) s.push('Inserir os painéis ' + rng(PN) + ' nos canais dos montantes.');
+      const PT = by('PT'); if (PT.length) s.push('Portas: encaixar a folha ' + rng(PT) + ' no vão, fixar as dobradiças ' + rng(by('DB')) + ' no montante do lado indicado no desenho, regular o prumo e montar a fechadura ' + rng(by('FE')) + '; a folha leva a travessa do meio ' + rng(TM) + ' (confira o lado de abertura).');
       if (V.length) s.push('Módulos de vidro: encaixar as travessas do meio ' + rng(TM) + ', assentar as folhas de vidro ' + rng(V) + ' e fixar os baguetes plásticos.'); if (TS.length) s.push('Encaixar as travessas superiores ' + rng(TS) + ' no topo dos montantes.'); }
     s.push('Conferir prumo, esquadro e alinhamento com as peças vizinhas.'); }
   else if (it.kind === 'diag'){ s.push('Encaixar a travessa ' + it.code + '-Z1 no topo dos montantes ' + it.ends[0] + ' e ' + it.ends[1] + ', travando as pontas com ' + it.code + '-T1 e ' + it.code + '-T2.'); s.push('Conferir o esquadro do conjunto depois de travar.'); }
@@ -22190,7 +22213,7 @@ function mwBook(){ const inv = mwInventory(); if (!inv.length){ toast('Não há 
   P.para('Resumo', 12, true); P.gap(2);
   const resumo = [kc('parede') + ' parede(s) modular(es) (P), ' + kc('testeira') + ' testeira(s) (T), ' + kc('diag') + ' diagonal(is) de contraventamento (D), ' + kc('balcao') + ' balcão(ões) (B) e ' + kc('prateleira') + ' prateleira(s) de parede (S).', 'Total de ' + all.length + ' peças numeradas; cada peça tem código único (elemento-tipo-número), para etiquetar e reaproveitar.', 'Planta com a codificação dos elementos (página seguinte).', 'Caderno de peças: lista numerada de cada peça por elemento e quadro consolidado.', 'Livro de montagem: etapas na ordem paredes, testeiras, diagonais, balcões e prateleiras, com a planta destacando o elemento.', 'Desmontagem na ordem inversa e controle de peças para estoque e reuso.'];
   resumo.forEach((r, i) => P.para((i + 1) + '. ' + r, 10, false, 8)); P.gap(6);
-  P.para('Códigos: M montante - TS travessa superior - TI travessa inferior - TM travessa do meio - PN painel - V vidro - BG baguete - TP tampo - PR prateleira - MF mão-francesa - Z travessa de diagonal - T trava.', 8.5); 
+  P.para('Códigos: PT folha de porta - DB dobradiça - FE fechadura - M montante - TS travessa superior - TI travessa inferior - TM travessa do meio - PN painel - V vidro - BG baguete - TP tampo - PR prateleira - MF mão-francesa - Z travessa de diagonal - T trava.', 8.5); 
   P.np(); P.para('1. Planta com a codificação', 12, true); P.gap(4); P.fig(inv, null, 560);
   P.np(); P.para('2. Caderno de peças numeradas', 12, true); P.gap(4);
   for (const it of inv){ P.need(60); P.para(it.title, 10, true); P.table(['Código', 'Peça', 'Medida'], it.P.map(p => [p.code, p.name, p.dim]), [90, 300, 125]); }
@@ -22204,14 +22227,22 @@ function mwBook(){ const inv = mwInventory(); if (!inv.length){ toast('Não há 
   const u = P.finish(), url = URL.createObjectURL(new Blob([u], { type:'application/pdf' })), a = document.createElement('a'); a.href = url; a.download = 'caderno-de-pecas-e-montagem.pdf'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000); toast('Caderno de peças e livro de montagem gerado (' + all.length + ' peças numeradas, ' + inv.length + ' elementos).', 5000); }
 (function(){ const s = document.querySelector('.tool[data-tool="mprat"]') || document.querySelector('.tool[data-tool="mbalc"]'); if (!s || document.getElementById('btnMBook')) return;
   const b = document.createElement('button'); b.className = 'tool'; b.id = 'btnMBook'; b.title = 'Caderno de peças numeradas e livro de montagem (PDF)'; b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 10h8M8 13h8M8 16h5"/></svg>'; b.addEventListener('click', () => { try { mwBook(); } catch(err){ console.warn('caderno de peças', err); toast('Não consegui gerar o caderno: ' + (err && err.message || err)); } }); s.after(b); })();
+// prévia do caderno: ao gerar o PDF, abre uma janela com a visualização (para conferir e imprimir) em vez de baixar direto.
+// Dentro do Claude (artifact) o download é pedido por claude.use('downloads'); no site e em qualquer navegador usa o download normal.
 { const ac0 = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function(){ let blobP = null; try { if (/caderno-de-pecas/.test(this.download || '') && /^blob:/.test(this.href)) blobP = fetch(this.href).then(r => r.blob()); } catch(e){ blobP = null; }
     const r = blobP ? undefined : ac0.apply(this, arguments);
-    if (blobP){ const nm = this.download; blobP.then(b => { const u = URL.createObjectURL(new Blob([b], { type:'application/pdf' })); const old = document.getElementById('mbookDlg'); if (old) old.remove();
-        const d = document.createElement('div'); d.id = 'mbookDlg'; d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center';
-        d.innerHTML = '<div style="background:#fff;color:#222;border-radius:8px;width:min(900px,94vw);height:min(86vh,720px);display:flex;flex-direction:column;overflow:hidden;font:14px sans-serif"><div style="display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid #ddd"><b style="flex:1">Caderno de peças e livro de montagem</b><a id="mbookDl" style="background:#2a6fdb;color:#fff;padding:7px 14px;border-radius:5px;text-decoration:none">Baixar PDF</a><a id="mbookOp" target="_blank" style="background:#eee;color:#222;padding:7px 14px;border-radius:5px;text-decoration:none">Abrir em nova aba</a><button id="mbookX" style="padding:7px 12px;border:0;border-radius:5px;background:#eee;cursor:pointer">Fechar</button></div><iframe id="mbookFr" style="flex:1;border:0"></iframe></div>';
-        URL.revokeObjectURL(u); claude.use('downloads').then(dls => { if (!dls) throw { code:'unavailable' }; return dls.save({ filename:nm, data:b }); }).then(() => toast('Caderno salvo (PDF).')).catch(e => { toast(e && e.code === 'declined' ? 'Download cancelado.' : 'Não foi possível salvar o PDF aqui (' + ((e && e.code) || 'erro') + ').'); }); return;
-        document.body.appendChild(d); const dl = d.querySelector('#mbookDl'); dl.href = u; dl.download = nm; const op = d.querySelector('#mbookOp'); op.href = u; d.querySelector('#mbookFr').src = u;
-        const close = () => { d.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }; d.querySelector('#mbookX').addEventListener('click', close); d.addEventListener('click', e => { if (e.target === d) close(); }); }).catch(e => console.warn('caderno: visualização', e)); }
+    if (blobP){ const nm = this.download; blobP.then(b => { const u = URL.createObjectURL(new Blob([b], { type:'application/pdf' })); const old = document.getElementById('mbookDlg'); if (old){ try { URL.revokeObjectURL(old._u); } catch(e){} old.remove(); }
+        const d = document.createElement('div'); d.id = 'mbookDlg'; d._u = u; d.dataset.noi18n = ''; d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center';
+        const bt = 'padding:7px 14px;border:0;border-radius:5px;text-decoration:none;cursor:pointer;font:14px sans-serif;';
+        d.innerHTML = '<div style="background:#fff;color:#222;border-radius:8px;width:min(980px,96vw);height:min(92vh,820px);display:flex;flex-direction:column;overflow:hidden;font:14px sans-serif"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid #ddd"><b style="flex:1;min-width:180px">Caderno de peças e livro de montagem <span style="font-weight:400;color:#666">(prévia)</span></b><button id="mbookPr" style="' + bt + 'background:#2a6fdb;color:#fff">Imprimir</button><a id="mbookDl" style="' + bt + 'background:#eee;color:#222">Baixar PDF</a><a id="mbookOp" target="_blank" rel="noopener" style="' + bt + 'background:#eee;color:#222">Abrir em nova aba</a><button id="mbookX" style="' + bt + 'background:#eee;color:#222">Fechar</button></div><div style="padding:6px 14px;font-size:12px;color:#666;border-bottom:1px solid #eee">Confira as peças e as etapas. Para corrigir, feche, ajuste o modelo e gere o caderno de novo.</div><iframe id="mbookFr" style="flex:1;border:0;background:#888"></iframe></div>';
+        document.body.appendChild(d);
+        const dl = d.querySelector('#mbookDl'), op = d.querySelector('#mbookOp'), fr = d.querySelector('#mbookFr'); dl.href = u; dl.download = nm; op.href = u; fr.src = u;
+        const close = () => { d.remove(); setTimeout(() => { try { URL.revokeObjectURL(u); } catch(e){} }, 60000); };
+        d.querySelector('#mbookX').addEventListener('click', close); d.addEventListener('click', e => { if (e.target === d) close(); });
+        d.querySelector('#mbookPr').addEventListener('click', () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch(e){ window.open(u, '_blank'); } });
+        dl.addEventListener('click', ev => { let cl = null; try { cl = typeof claude !== 'undefined' && claude && claude.use ? claude : null; } catch(e){ cl = null; } if (!cl) return;   // no artifact o download vai pelo Claude
+          ev.preventDefault(); cl.use('downloads').then(dls => { if (!dls) throw { code:'unavailable' }; return dls.save({ filename:nm, data:b }); }).then(() => toast('Caderno salvo (PDF).')).catch(e => { toast(e && e.code === 'declined' ? 'Download cancelado.' : 'Não foi possível salvar o PDF aqui (' + ((e && e.code) || 'erro') + ').'); }); });
+      }).catch(e => { console.warn('caderno: visualização', e); toast('Não consegui abrir a prévia do caderno: ' + (e && e.message || e)); }); }
     return r; }; }
 const MT_TYPES = new Set(['mwall', 'mdiag', 'mbalc', 'mprat']);
 function tercArea(){ const els = Object.values(D.bim.el); let A = 0;
