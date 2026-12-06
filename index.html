@@ -20863,6 +20863,8 @@ Object.assign(CL_KINDS, {
 // composições padrão do estande (substitui as residenciais do RiscoBIM3D)
 compPresets = function(){ const C = compData(), mk = (n, cat, L) => { const id = 'c' + dnid(); C[id] = { id, n, cat, L }; return id; };
   if (Object.keys(C).length){   // projetos já existentes: acrescenta só as composições novas que faltam
+    // composições de alvenaria (bloco cerâmico/concreto) não servem para cenografia: saem da lista (as que ainda estão em uso numa parede/laje ficam)
+    { const used = new Set(Object.values(D.bim.el || {}).map(e => e && e.comp).filter(Boolean)); for (const c of Object.values(C)) if (/^Externa:/i.test(c.n || '') && /bloco/i.test(c.n) && !used.has(c.id)) delete C[c.id]; }
     if (!Object.values(C).some(c => c.n.startsWith('Parede de lona'))) mk('Parede de lona: lona vinílica esticada + quadro 5×7, estrutura aparente atrás (7 cm)', 'wall', [clL('lona'), clL('quadro', .07)]);
     return C; }
   mk('Flat face única: MDF 9 + quadro 5×5, pintura (6 cm)', 'wall', [clL('pintr'), clL('massaac'), clL('mdf', .009), clL('quadro', .05)]);
