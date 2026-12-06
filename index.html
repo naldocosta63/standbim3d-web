@@ -21899,8 +21899,10 @@ tools.mwall = {
   active(){ return this.pts.length > 0; },
   move(x, y){ const last = this.pts.length ? this.pts[this.pts.length - 1] : null, inf = infer(x, y, { start:last ? V3(last.x, last.y, workZ()) : null }); showInference(inf, x, y); if (!inf) return;
     let p = { x:inf.point.x, y:inf.point.y }; const P = bimPref.mod, S = MW_SYS[P.sys] || MW_SYS.octanorm, m = mwN(P.mod, S.mod), stn = +P.sn > 0 ? +P.sn : (S.snap || m);
-    if (!last && P.snap !== false && P.snap !== 'false' && inf.type !== 'endpoint' && inf.type !== 'axis' && inf.type !== 'onFace') p = { x:Math.round(p.x/stn)*stn, y:Math.round(p.y/stn)*stn };   // ponto inicial na grade de 0,5 m / 1 m
-    if (last && P.snap !== false && P.snap !== 'false'){ let st = stn, dx = p.x - last.x, dy = p.y - last.y, keep = false; const L = Math.hypot(dx, dy);
+    // ponta/montante de outra parede modular perto do cursor: o ponto vai exatamente para o eixo desse montante (fechar o desenho e encontros não deixam montante duplicado)
+    let onPost = false; if (typeof mdPostAt === 'function'){ const q = mdPostAt(p); if (q && Math.hypot(q.x - p.x, q.y - p.y) < .12 && !(last && Math.hypot(q.x - last.x, q.y - last.y) < .05)){ p = { x:q.x, y:q.y }; onPost = true; } }
+    if (!last && !onPost && P.snap !== false && P.snap !== 'false' && inf.type !== 'endpoint' && inf.type !== 'axis' && inf.type !== 'onFace') p = { x:Math.round(p.x/stn)*stn, y:Math.round(p.y/stn)*stn };   // ponto inicial na grade de 0,5 m / 1 m
+    if (last && !onPost && P.snap !== false && P.snap !== 'false'){ let st = stn, dx = p.x - last.x, dy = p.y - last.y, keep = false; const L = Math.hypot(dx, dy);
       if (L > .05){ const ang = Math.atan2(dy, dx), q = Math.round(ang/(Math.PI/4))*(Math.PI/4); if (Math.abs(ang - q) < .105){ dx = Math.cos(q)*L; dy = Math.sin(q)*L; p = { x:last.x + dx, y:last.y + dy }; } if (mwDiag(dx, dy) && mwDiagMod(S)){ const hd = Math.abs(mwN(P.mod, 0) - mwDiagMod(S)/2) < .011; st = hd ? mwDiagMod(S)/2 : mwDiagMod(S); const u0 = hd ? Math.SQRT1_2 : Math.SQRT2, kk = Math.round(L/u0); keep = kk >= 1 && Math.abs(L - kk*u0) < .03; } }
       if (!keep && L >= st*.5){ const k = Math.max(1, Math.round(L/st)); p = { x:last.x + dx/L*k*st, y:last.y + dy/L*k*st }; } }
     this.cur = V3(p.x, p.y, 0); clearPreview(); if (last){ const z = workZ() + .01; addLine([V3(last.x, last.y, z), V3(p.x, p.y, z)], cssVar('--accent')); vcbShow('Comprimento', fmt(Math.hypot(p.x - last.x, p.y - last.y))); } },
