@@ -21818,7 +21818,12 @@ function mwSolid(el){ const G = mwLay(el); if (!G) return null; const { S, A, u,
         const fs = .045, aa = a + .003, bb = b - .003, lz0 = zb0 + .005, lz1 = z1 - rt - .003, zm = (lz0 + lz1)/2, glassD = el.portipo === 'vidro', t = glassD ? .004 : S.pe, hingeA = el.pdob !== 'b';
         box(aa, aa + fs, -dd, dd, lz0, lz1, 'MP'); box(bb - fs, bb, -dd, dd, lz0, lz1, 'MP'); box(aa + fs, bb - fs, -dd, dd, lz0, lz0 + rb, 'MP'); box(aa + fs, bb - fs, -dd, dd, lz1 - rb, lz1, 'MP'); box(aa + fs, bb - fs, -dd, dd, zm - rb/2, zm + rb/2, 'MP');
         box(aa + fs - .01, bb - fs + .01, -t/2, t/2, lz0 + rb, zm - rb/2, glassD ? 'GL' : 'MN'); box(aa + fs - .01, bb - fs + .01, -t/2, t/2, zm + rb/2, lz1 - rb, glassD ? 'GL' : 'MN');
-        const hx = hingeA ? bb - fs/2 : aa + fs/2, zh = Math.min(lz1 - .15, zb0 + 1.0); box(hx - .01, hx + .01, -dd - .03, dd + .03, zh - .07, zh + .07, 'MP'); } }); }
+        // maçaneta de alavanca com espelho (placa) nas duas faces, na altura da travessa central e centrada no montante do lado da fechadura
+        const hx = hingeA ? bb - fs/2 : aa + fs/2, dr = hingeA ? -1 : 1;   // dr: sentido da alavanca (para o centro da folha)
+        for (const sd of [1, -1]){ const w0 = sd*dd, wp = sd*(dd + .004), ws = sd*(dd + .03), wl0 = sd*(dd + .03), wl1 = sd*(dd + .048);
+          box(hx - .018, hx + .018, Math.min(w0, wp), Math.max(w0, wp), zm - .09, zm + .09, 'MP');   // espelho 36 × 180 mm
+          box(hx - .01, hx + .01, Math.min(wp, ws), Math.max(wp, ws), zm - .01, zm + .01, 'MP');   // rosca/eixo
+          box(Math.min(hx - .01, hx + dr*.125), Math.max(hx + .01, hx + dr*.125), Math.min(wl0, wl1), Math.max(wl0, wl1), zm - .009, zm + .009, 'MP'); } } }); }   // alavanca de 125 mm
   return { faces, lines, z0, z1 }; }
 { const f0 = structSolid; structSolid = el => el.type === 'mwall' ? mwSolid(el) : f0(el); }
 { const f0 = bimDefaultMat; bimDefaultMat = (el, tag) => el && el.type === 'mwall' ? (tag === 'GL' ? MW_MAT.glass : tag === 'MN' ? ((el.fill || mwSys(el).fill) === 'tecido' ? MW_MAT.tec : MW_MAT.pan) : MW_MAT.alu) : f0(el, tag); }
@@ -22077,7 +22082,7 @@ function mbSolid(el){ return mbWith([el], () => { const faces = [], lines = [], 
     const E = [...bimCache.values()].map(c => c.el).filter(e => e.type === 'mwall' && mwPor(e).size && (typeof phaseOf !== 'function' || phaseOf(e) === 'new')); if (!E.length) return out;
     const g = BG('Cenografia: sistema modular'), r2 = x => Math.round(x*100)/100, mm = x => Math.round(x*1000), add = (key, d, u, q) => { const it = out.find(i => i.key === key); if (it){ it.q = r2(it.q + q); return; } out.push({ g, key, d, u, q:u === 'un' ? q : r2(q) }); };
     for (const e of E){ const b = mwBuild(e); if (!b || !b.doors.length) continue; const S = b.S, loc = e.loc === 'compra' ? 'Aquisição' : 'Locação', fh = b.h - ((S.foot && !e.testeira) ? S.foot : 0) - (S.railTop || S.rail) - .008;
-      for (const dr of b.doors){ const W = dr.w - S.sec - .006; add('mod|porta|' + (dr.glass ? 'vd|' : 'pn|') + mm(W) + 'x' + mm(fh), loc + ' porta ' + S.n + ' de ' + fmtN(W) + ' × ' + fmtN(fh) + ' m (quadro de alumínio, travessa no centro, ' + (dr.glass ? 'vidro temperado 4 mm' : 'painel') + ')', 'un', 1); add('mod|porta|dob', loc + ' dobradiça de porta (3 por folha)', 'un', 3); add('mod|porta|fech', loc + ' fechadura com puxador para porta', 'un', 1); } }
+      for (const dr of b.doors){ const W = dr.w - S.sec - .006; add('mod|porta|' + (dr.glass ? 'vd|' : 'pn|') + mm(W) + 'x' + mm(fh), loc + ' porta ' + S.n + ' de ' + fmtN(W) + ' × ' + fmtN(fh) + ' m (quadro de alumínio, travessa no centro, ' + (dr.glass ? 'vidro temperado 4 mm' : 'painel') + ')', 'un', 1); add('mod|porta|dob', loc + ' dobradiça de porta (3 por folha)', 'un', 3); add('mod|porta|fech', loc + ' fechadura com maçaneta de alavanca e espelho para porta', 'un', 1); } }
   } catch(err){ console.warn('porta orçamento', err); } return out; }; }
 // ---------- prateleira de parede: tampo de MDF branco 18 mm + 2 suportes, em qualquer altura, ao longo de uma parede ----------
 STRUCT.mprat = 'Prateleira de parede'; BIM_SPATIAL.add('mprat');
@@ -22149,7 +22154,7 @@ function mwPieces(el, code){ const b = mwBuild(el); if (!b) return null; const {
     if (PO.has(i + 1)){ const fw = mm(w - S.sec - .006), fh = mm(b.h - ((S.foot && !el.testeira) ? S.foot : 0) - (S.railTop || S.rail) - .008), gd = el.portipo === 'vidro', hv2 = (fh/1000 - 2*(S.railBot || S.rail || .05) - (S.railBot || S.rail || .05))/2;
       add('PT', 'Folha de porta octanorm (quadro de alumínio, montantes de 45 mm)', fw + ' × ' + fh + ' mm'); add('TM', 'Travessa do meio da porta ' + (bm ? bm[1] : 'Z 4xx'), mm(w - S.sec - .096) + ' mm');
       if (gd){ const vd = mm(w - S.sec - .096 + .02) + ' × ' + mm(hv2 + .02) + ' mm'; add('V', 'Vidro temperado 4 mm (folha da porta)', vd); add('V', 'Vidro temperado 4 mm (folha da porta)', vd); add('BG', 'Baguete plástico para 2 folhas de vidro', 'jogo'); } else { const pd = mm(w - S.sec - .096 + .02) + ' × ' + mm(hv2 + .02) + ' mm'; add('PN', 'Painel TS da porta', pd); add('PN', 'Painel TS da porta', pd); }
-      add('DB', 'Dobradiça de porta octanorm', '3 un.'); add('FE', 'Fechadura com puxador', 'jogo'); return; }
+      add('DB', 'Dobradiça de porta octanorm', '3 un.'); add('FE', 'Fechadura com maçaneta de alavanca e espelho', 'jogo'); return; }
     if (open) return; add('TI', 'Travessa inferior ' + (bm ? bm[1] : 'Z 4xx'), L);
     if (gl){ const H = (b.hv - (S.railBot || S.rail || .05))/2, vd = mm(w - S.sec) + ' × ' + mm(H) + ' mm'; add('TM', 'Travessa do meio ' + (bm ? bm[1] : 'Z 4xx'), L); add('V', 'Vidro temperado 4 mm', vd); add('V', 'Vidro temperado 4 mm', vd); add('BG', 'Baguete plástico para 2 folhas de vidro', 'jogo'); return; }
     if (b.fill !== 'vazado') add('PN', 'Painel TS' + (b.fill === 'tecido' ? ' (tecido)' : ''), mm(w - S.sec) + ' × ' + mm(b.hv) + ' mm'); });
