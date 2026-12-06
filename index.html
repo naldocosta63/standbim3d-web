@@ -3930,7 +3930,7 @@ function renderToolOpts(name){ const o = $('#toolOpts'); if (!o) return; let h =
   else if (name === 'slab'){ const s = bimPref.slab;
     h = `<label>Tipo <select data-o="slab.kind"><option value="laje" ${s.kind === 'laje' ? 'selected' : ''}>Laje</option><option value="piso" ${s.kind === 'piso' ? 'selected' : ''}>Piso</option></select></label>
       <label>Espessura <input data-o="slab.t" value="${fmtN(s.t)}" inputmode="decimal"></label>
-      <label>Modo <select data-o="slab.mode"><option value="room" ${s.mode === 'room' ? 'selected' : ''}>clicar no ambiente</option><option value="outer" ${s.mode === 'outer' ? 'selected' : ''}>contorno externo das paredes</option><option value="draw" ${s.mode === 'draw' ? 'selected' : ''}>desenhar o contorno</option></select></label>`; }
+      <label>Modo <select data-o="slab.mode"><option value="room" ${s.mode === 'room' ? 'selected' : ''}>clicar no ambiente</option><option value="outer" ${s.mode === 'outer' ? 'selected' : ''}>contorno externo das paredes</option><option value="draw" ${s.mode === 'draw' ? 'selected' : ''}>desenhar o contorno</option><option value="rect" ${s.mode === 'rect' ? 'selected' : ''}>desenhar retângulo (2 cantos)</option></select></label>`; }
   if (!h && typeof openToolOpts === 'function') h = openToolOpts(name);
   if (!h && typeof structToolOpts === 'function') h = structToolOpts(name);
   if (!h && typeof annoToolOpts === 'function') h = annoToolOpts(name);
@@ -3948,6 +3948,10 @@ function renderToolOpts(name){ const o = $('#toolOpts'); if (!o) return; let h =
 
 // ---------- ferramenta Parede ----------
 function flatW(p){ return V3(p.x, p.y, workZ()); }
+// pisos e lajes: o cursor trava de 0,50 em 0,50 m (e portanto de 1 em 1 m), salvo quando encosta numa ponta, meio ou aresta existente
+function slabSnapPt(inf, start){ const p = inf.point, t = inf.type; if (t === 'ground' || t === 'free' || t === 'onFace') return { x:Math.round(p.x/.5)*.5, y:Math.round(p.y/.5)*.5 };
+  if (t === 'axis' && start){ const dx = p.x - start.x, dy = p.y - start.y, L = Math.hypot(dx, dy); if (L > 1e-6){ const k = Math.max(.5, Math.round(L/.5)*.5)/L; return { x:start.x + dx*k, y:start.y + dy*k }; } }
+  return p; }
 function previewWallMesh(a, b){ const w = bimPref.wall, d = b.clone().sub(a); d.z = 0; const L = d.length(); if (L < 1e-6) return;
   d.divideScalar(L); const n = V3(-d.y, d.x, 0), [sl, sr] = wallSides(w), up = levelAbove(D.bim.cur), h = w.toTop && up ? up.z - workZ() : w.h, z0 = workZ();
   const P = [a.clone().addScaledVector(n, -sr), b.clone().addScaledVector(n, -sr), b.clone().addScaledVector(n, sl), a.clone().addScaledVector(n, sl)].map(p => ({ p:{ x:p.x, y:p.y }, v:true, tag:'E', out:true }));
@@ -4023,8 +4027,10 @@ function roomAt(pt, mode){ for (const c of bimCache.values()) if (c.el.type === 
 // ---------- ferramenta Laje/Piso ----------
 tools.slab = {
   pts:[], cur:null, room:null,
-  mode(){ return bimPref.slab.mode; },
+  mode(){ return bimPref.slab.mode === 'rect' ? 'draw' : bimPref.slab.mode; },
+  isRect(){ return this === tools.slab && bimPref.slab.mode === 'rect'; },
   status(){ const s = bimPref.slab, nm = s.kind === 'piso' ? 'Piso' : 'Laje';
+    if (this.isRect()) return this.pts.length ? `<b>${nm}.</b> Clique no canto oposto ou digite largura×profundidade (ex.: 4x3) e Enter. Medidas em múltiplos de 0,50 m. Esc cancela.` : `<b>${nm} em retângulo.</b> Clique no primeiro canto (o cursor trava de 0,50 em 0,50 m).`;
     if (this.mode() === 'draw') return this.pts.length ? `<b>${nm}.</b> Clique no próximo canto ou digite o comprimento. Feche no primeiro ponto ou tecle Enter. Esc cancela.` : `<b>${nm}.</b> Clique no primeiro canto do contorno.`;
     return this.mode() === 'outer' ? `<b>${nm}.</b> Clique dentro da área cercada por paredes: a ${nm.toLowerCase()} segue o contorno externo delas.` : `<b>${nm}.</b> Clique dentro de um ambiente fechado por paredes. Troque o modo na barra de baixo para desenhar o contorno.`; },
   active(){ return this.pts.length > 0; },
@@ -4035,19 +4041,25 @@ tools.slab = {
       else if (g) showTip('Nenhum ambiente fechado aqui', x, y);
       vcbShow('Área', this.room ? fmtN(Math.abs(area2(this.room))) + ' m²' : ''); return; }
     const inf = infer(x,y,{ start:this.pts.length ? this.pts[this.pts.length-1] : null }); showInference(inf,x,y); if (!inf) return;
-    const p = flatW(inf.point); this.cur = p; if (!this.pts.length){ vcbShow('Comprimento',''); return; }
+    const p = flatW(slabSnapPt(inf, this.pts.length ? this.pts[this.pts.length-1] : null)); this.cur = p; if (!this.pts.length){ vcbShow(this.isRect() ? 'Largura × profundidade' : 'Comprimento',''); return; }
+    if (this.isRect()){ const a = this.pts[0], C = [a, V3(p.x, a.y, a.z), p, V3(a.x, p.y, a.z), a]; clearPreview(); addLine(C, cssVar('--accent')); vcbShow('Largura × profundidade', fmtN(Math.abs(p.x - a.x)) + ' × ' + fmtN(Math.abs(p.y - a.y)) + ' (' + fmtN(Math.abs((p.x - a.x)*(p.y - a.y))) + ' m²)'); return; }
     clearPreview(); addLine([...this.pts, p], cssVar('--accent')); if (this.pts.length > 1) addLine([p, this.pts[0]], cssVar('--accent'), { dashed:true, opacity:.6 });
     vcbShow('Comprimento', fmt(this.pts[this.pts.length-1].distanceTo(p))); },
   down(x,y){
     if (this.mode() !== 'draw'){ this.move(x,y); if (!this.room){ toast('Clique dentro de uma área cercada por paredes neste pavimento, ou troque o modo para desenhar o contorno.'); return; }
       this.create(this.room); return; }
-    const inf = infer(x,y,{ start:this.pts.length ? this.pts[this.pts.length-1] : null }); if (!inf) return; this.add(flatW(inf.point)); },
-  add(p){ if (this.pts.length >= 3 && p.distanceTo(this.pts[0]) < 1e-4){ this.enter(); return; }
+    const inf = infer(x,y,{ start:this.pts.length ? this.pts[this.pts.length-1] : null }); if (!inf) return; this.add(flatW(slabSnapPt(inf, this.pts.length ? this.pts[this.pts.length-1] : null))); },
+  add(p){ if (this.isRect()){ if (!this.pts.length){ this.pts.push(p); setStatus(); this.move(mouse.x, mouse.y); return; }
+      const a = this.pts[0]; if (Math.abs(p.x - a.x) < .49 || Math.abs(p.y - a.y) < .49){ toast('O piso precisa de pelo menos 0,50 × 0,50 m.'); return; }
+      const R = [{ x:a.x, y:a.y }, { x:p.x, y:a.y }, { x:p.x, y:p.y }, { x:a.x, y:p.y }]; this.cancel(); this.create(area2(R) < 0 ? R.reverse() : R); return; }
+    if (this.pts.length >= 3 && p.distanceTo(this.pts[0]) < 1e-4){ this.enter(); return; }
     if (this.pts.length && p.distanceTo(this.pts[this.pts.length-1]) < 1e-4) return; this.pts.push(p); setStatus(); this.move(mouse.x, mouse.y); },
   enter(){ if (this.pts.length >= 3){ const P = this.pts.map(p => ({ x:p.x, y:p.y })); this.cancel(); this.create(area2(P) < 0 ? P.reverse() : P); } },
   create(P){ const s = bimPref.slab, el = { id:bnid('s'), type:'slab', kind:s.kind, lvl:D.bim.cur, pts:P.map(p => [p.x, p.y]), t:s.t, off:s.kind === 'piso' ? s.t : 0, ...(typeof compNew === 'function' ? compNew('slab') : {}) };
     pushUndo(); D.bim.el[el.id] = el; afterEdit(); clearPreview(); toast((s.kind === 'piso' ? 'Piso' : 'Laje') + ' criada: ' + fmtN(Math.abs(area2(P))) + ' m².'); },
-  vcb(s){ if (this.mode() !== 'draw' || !this.pts.length || !this.cur) return; const L = parseLen(s); if (L === null || L <= 0) return; const last = this.pts[this.pts.length-1];
+  vcb(s){ if (this.isRect() && this.pts.length === 1 && this.cur){ const m = String(s).trim().match(/^([\d.,]+\s*(?:m|cm|mm)?)\s*[x×*]\s*([\d.,]+\s*(?:m|cm|mm)?)$/i); if (!m) return; const w = parseLen(m[1]), d = parseLen(m[2]); if (!w || !d) return; const a = this.pts[0], r = v => Math.max(.5, Math.round(v/.5)*.5);
+      this.add(V3(a.x + (this.cur.x < a.x ? -1 : 1)*r(w), a.y + (this.cur.y < a.y ? -1 : 1)*r(d), a.z)); return; }
+    if (this.mode() !== 'draw' || !this.pts.length || !this.cur) return; const L = parseLen(s); if (L === null || L <= 0) return; const last = this.pts[this.pts.length-1];
     const d = this.cur.clone().sub(last); if (d.length() < 1e-9) return; this.add(last.clone().addScaledVector(d.normalize(), L)); },
   dbl(){ this.enter(); },
   cancel(){ this.pts = []; this.cur = null; this.room = null; lockAxis = null; clearPreview(); hideInference(); setStatus(); },
@@ -5134,6 +5146,7 @@ tools.roof = {
 // ===== BIM, fase 12: quantitativos, exportação IFC e planta baixa 2D =====
 Object.assign(LIB, { xlsx:'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', pdf:'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js' });
 const r2 = x => Math.round(x*100)/100, r3 = x => Math.round(x*1000)/1000;
+const rInt = x => x > 0 ? Math.max(1, Math.round(x)) : 0;   // áreas de piso nos quantitativos: sempre em m² inteiros
 const lvlName = id => lvlById(id).name;
 function polyArea(el){ const c = bimCache.get(el.id), P = c && c.P ? c.P : el.type === 'col' ? colPoly(el) : null; if (el.type === 'slab') return slabNetArea(el); return P ? Math.abs(area2(P.map(q => q.p))) : 0; }
 
@@ -5153,7 +5166,7 @@ function bimQuantities(){ const els = [...bimCache.values()].map(c => c.el), by 
       rows: by(L, o => hostLvl(o) + '|' + o.style + '|' + o.w + '|' + o.h + '|' + (o.sill || 0)).map(g => { const o = g[0]; return [lvlName(hostLvl(o)), styleL(kind, o.style), o.w, o.h, o.sill || 0, g.length, r2(g.length*o.w*o.h)]; }) }); }
   const Sl = els.filter(e => e.type === 'slab').sort(ord);
   if (Sl.length) S.push({ title:'Lajes e pisos', cols:['Pavimento','Tipo','Espessura (m)','Qtd','Área (m²)','Volume (m³)'], sum:[3,4,5],
-    rows: by(Sl, e => e.lvl + '|' + e.kind + '|' + e.t).map(g => { const e = g[0], a = g.reduce((s,x) => s + polyArea(x), 0); return [lvlName(e.lvl), e.kind === 'piso' ? 'Piso' : 'Laje', e.t, g.length, r2(a), r3(a*e.t)]; }) });
+    rows: by(Sl, e => e.lvl + '|' + e.kind + '|' + e.t).map(g => { const e = g[0], a0 = g.reduce((s,x) => s + polyArea(x), 0), a = e.kind === 'piso' ? rInt(a0) : a0; return [lvlName(e.lvl), e.kind === 'piso' ? 'Piso' : 'Laje', e.t, g.length, e.kind === 'piso' ? a : r2(a), r3(a*e.t)]; }) });
   const C = els.filter(e => e.type === 'col').sort(ord);
   if (C.length) S.push({ title:'Pilares', cols:['Pavimento','Seção','Altura (m)','Qtd','Volume (m³)'], sum:[3,4],
     rows: by(C, e => e.lvl + '|' + e.shape + '|' + e.bx + '|' + e.by + '|' + r3(colHeight(e))).map(g => { const e = g[0];
@@ -8945,7 +8958,7 @@ let ARF = null;
 function allRoomFinishes(){ if (typeof roomList !== 'function') return []; const L = levelsSorted().filter(l => l.vis !== false), key = bimVer + '|' + L.map(l => l.id).join(',') + '|' + JSON.stringify(D.bim.fin || {}) + '|' + JSON.stringify(D.bim.rn || {});
   if (ARF && ARF.D === D && ARF.key === key) return ARF.F; const F = L.flatMap(l => roomList(l.id).map(r => roomFinish(l.id, r))); ARF = { D, key, F }; return F; }
 { const f0 = bimQuantities; bimQuantities = function(){ const S = f0(), F = allRoomFinishes(); if (!F.length) return S;
-    const rows = F.map(x => [lvlName(x.lvl), x.name, r2(x.floor), r2(x.wper), r2(x.h), r2(x.gross), r2(x.open), r2(x.net), r2(x.skirt), r2(x.floor)]);
+    const rows = F.map(x => [lvlName(x.lvl), x.name, rInt(x.floor), r2(x.wper), r2(x.h), r2(x.gross), r2(x.open), r2(x.net), r2(x.skirt), rInt(x.floor)]);
     const Q = { title:'Revestimentos por ambiente', cols:['Pavimento','Ambiente','Piso (m²)','Perímetro c/ parede (m)','Pé-direito (m)','Parede bruta (m²)','Vãos (m²)','Parede líquida (m²)','Rodapé (m)','Teto (m²)'], sum:[2,3,5,6,7,8,9], rows };
     if (rows.length > 1){ const t = Q.cols.map(() => ''); t[0] = 'Total'; for (const i of Q.sum) t[i] = r2(rows.reduce((a, r) => a + r[i], 0)); Q.total = t; }
     const at = S.findIndex(s => s.title === 'Ambientes'); S.splice(at < 0 ? 0 : at + 1, 0, Q); return S; }; }
@@ -8961,7 +8974,7 @@ function budgetItems(){ const E = [...bimCache.values()].map(c => c.el).filter(e
   add(BG('Estrutura'), 'vig', 'Vigas de concreto armado', 'm³', E.filter(e => e.type === 'beam').reduce((a, e) => a + Math.hypot(e.b[0]-e.a[0], e.b[1]-e.a[1], e.dz || 0)*e.bw*e.bh, 0));
   for (const [t, v] of sumBy(E.filter(e => e.type === 'slab' && e.kind !== 'piso' && !e.nerv), e => e.t, e => polyArea(e)*e.t)) add(BG('Estrutura'), 'laje|' + t, `Laje de concreto, e = ${budCm(t)} cm`, 'm³', v);
   for (const [t, v] of sumBy(E.filter(e => e.type === 'slab' && e.kind !== 'piso' && e.nerv), e => e.t, e => { const q = typeof nvQty === 'function' ? nvQty(e) : null; return q ? q.vol : polyArea(e)*e.t; })) add(BG('Estrutura'), 'lajen|' + t, `Laje nervurada de concreto (descontadas as cubetas), h = ${budCm(t)} cm`, 'm³', v);
-  for (const [t, v] of sumBy(E.filter(e => e.type === 'slab' && e.kind === 'piso' && !e.path), e => e.t, e => polyArea(e))) add(BG('Estrutura'), 'cpiso|' + t, `Contrapiso / piso de concreto, e = ${budCm(t)} cm`, 'm²', v);
+  for (const [t, v] of sumBy(E.filter(e => e.type === 'slab' && e.kind === 'piso' && !e.path), e => e.t, e => polyArea(e))) add(BG('Estrutura'), 'cpiso|' + t, `Contrapiso / piso de concreto, e = ${budCm(t)} cm`, 'm²', rInt(v));
   add(BG('Estrutura'), 'esc', 'Escada', 'un', E.filter(e => e.type === 'stair').length);
   // alvenaria
   for (const [t, v] of sumBy(E.filter(e => e.type === 'wall' && !(typeof wallIsCurvTilt === 'function' && wallIsCurvTilt(e))), e => typeof wallTm === 'function' ? +wallTm(e).toFixed(3) : e.t, e => typeof wallFaceArea === 'function' ? wallFaceArea(e) : wallLen(e)*wallHeight(e) - openArea(e.id))) add(BG('Alvenaria e vedações'), 'alv|' + t, `Alvenaria, e = ${budCm(t)} cm (área líquida)`, 'm²', v);
@@ -8977,9 +8990,9 @@ function budgetItems(){ const E = [...bimCache.values()].map(c => c.el).filter(e
   // revestimentos, pelos acabamentos escolhidos em cada ambiente
   const F = allRoomFinishes(), keepF = n => /^(existente|manter|mantido)$/i.test(String(n).trim()), fin = (list, kf, def, pre, key, u, vf) => { for (const [n, v] of sumBy(list, e => kf(e) || def, vf)) if (!keepF(n) && !(typeof tcByName === 'function' && tcByName({ rp:'piso', rw:'parede', rt:'teto' }[key], n))) add(BG('Revestimentos e acabamentos'), key + '|' + n, pre + n, u, v); };
   // acabamentos que vieram das camadas (tipos de parede e de laje) já entram pelas próprias camadas: aqui só os escritos à mão (legenda do ambiente / ferramenta Acabamentos) e os ambientes sem tipo
-  fin(F.filter(x => !x.fpA), x => x.fp, 'revestimento de piso', 'Piso: ', 'rp', 'm²', x => x.floor);
+  fin(F.filter(x => !x.fpA), x => x.fp, 'revestimento de piso', 'Piso: ', 'rp', 'm²', x => rInt(x.floor));
   fin(F.filter(x => !x.fwA), x => x.fw, 'revestimento de parede', 'Parede: ', 'rw', 'm²', x => x.net);
-  fin(F.filter(x => !x.ftA), x => x.ft || (x.ceil ? 'Forro' : ''), 'acabamento de teto', 'Teto: ', 'rt', 'm²', x => x.floor);
+  fin(F.filter(x => !x.ftA), x => x.ft || (x.ceil ? 'Forro' : ''), 'acabamento de teto', 'Teto: ', 'rt', 'm²', x => rInt(x.floor));
   const K = E.filter(e => e.type === 'skirt'); add(BG('Revestimentos e acabamentos'), 'rod', 'Rodapé', 'm', K.length ? K.reduce((a, e) => a + skirtLen(e), 0) : F.reduce((a, x) => a + x.skirt, 0));
   // cobertura
   const RS = { '4aguas':'4 águas', '2aguas':'2 águas', '1agua':'1 água', plana:'plana', arco:'em arco' };
@@ -9011,7 +9024,7 @@ function showBudget(){ const back = typeof showQuantities === 'function';
   const render = () => { const C = budgetCalc(), F = [], B = budgetData(), n2 = v => esc(fmtQ(v));   // acabamentos por ambiente saíram daqui: vêm dos tipos (paredes, lajes, forro) e da legenda do ambiente; o quadro fica em Arquivo › Quadro de acabamentos
     const dl = Object.entries(FIN_SUG).map(([k, L]) => `<datalist id="finS_${k}">${[...new Set([...(typeof tcNames === 'function' ? tcNames(k) : []), ...L])].map(x => `<option value="${esc(x)}">`).join('')}</datalist>`).join('');
     const finT = F.length ? `<h3>Acabamentos por ambiente</h3><p class="hint">Escreva o acabamento de cada ambiente; o orçamento soma as áreas por acabamento.</p><div class="qt-wrap"><table class="qt bud"><thead><tr><th>Ambiente</th><th class="n">Piso (m²)</th><th>Acabamento do piso</th><th class="n">Parede (m²)</th><th>Acabamento da parede</th><th class="n">Teto (m²)</th><th>Acabamento do teto</th><th class="n">Rodapé (m)</th></tr></thead><tbody>${F.map((x, i) =>
-      `<tr><td>${esc((levelsSorted().length > 1 ? lvlName(x.lvl) + ' · ' : '') + x.name)}</td><td class="n">${n2(r2(x.floor))}</td><td><input data-fin="${i}|piso" list="finS_piso" value="${esc(x.fp)}" placeholder="—"></td><td class="n">${n2(r2(x.net))}</td><td><input data-fin="${i}|parede" list="finS_parede" value="${esc(x.fw)}" placeholder="—"></td><td class="n">${n2(r2(x.floor))}</td><td><input data-fin="${i}|teto" list="finS_teto" value="${esc(x.ft)}" placeholder="${x.ceil ? 'Forro' : '—'}"></td><td class="n">${n2(r2(x.skirt))}</td></tr>`).join('')}</tbody></table></div>` : '';
+      `<tr><td>${esc((levelsSorted().length > 1 ? lvlName(x.lvl) + ' · ' : '') + x.name)}</td><td class="n">${n2(rInt(x.floor))}</td><td><input data-fin="${i}|piso" list="finS_piso" value="${esc(x.fp)}" placeholder="—"></td><td class="n">${n2(r2(x.net))}</td><td><input data-fin="${i}|parede" list="finS_parede" value="${esc(x.fw)}" placeholder="—"></td><td class="n">${n2(r2(x.floor))}</td><td><input data-fin="${i}|teto" list="finS_teto" value="${esc(x.ft)}" placeholder="${x.ceil ? 'Forro' : '—'}"></td><td class="n">${n2(r2(x.skirt))}</td></tr>`).join('')}</tbody></table></div>` : '';
     const row = it => `<tr><td>${it.code}</td><td>${it.extra != null ? `<input class="bd-d" data-xd="${it.extra}" value="${esc(it.d)}" placeholder="descrição">` : esc(it.d)}${it.tcl ? `<div class="bd-sd">tipo: ${esc(it.from || '')}</div>` : it.lk ? `<div class="bd-sd">${(sinLinks(it) || []).map(l => esc(l.d)).join('<br>+ ')}</div>` : ''}</td><td>${it.extra != null ? `<input class="bd-u" data-xu="${it.extra}" value="${esc(it.u)}">` : esc(it.u)}</td>
       <td class="n">${it.extra != null ? `<input class="bd-n" data-xq="${it.extra}" value="${it.q ? esc(fmtQ(it.q)) : ''}" inputmode="decimal">` : n2(it.q)}</td><td class="n">${it.lk ? `<span class="bd-lk" title="Preço do SINAPI (${esc(sinBaseTxt())})">${esc(it.p.toLocaleString('pt-BR', { minimumFractionDigits:2, maximumFractionDigits:2 }))}</span>` : `<input class="bd-n" data-pr="${esc(it.key)}" value="${it.p ? esc(it.p.toLocaleString('pt-BR', { minimumFractionDigits:2 })) : ''}" placeholder="0,00" inputmode="decimal">`}</td><td class="n">${esc(brl(it.t))}</td><td>${it.extra != null ? `<button class="btn mini" data-xdel="${it.extra}" title="Remover">×</button>` : ''}</td></tr>`;
     const body = C.groups.map(g => `<tr class="bd-g"><td>${g.code}</td><td colspan="4">${esc(g.name)}</td><td class="n">${esc(brl(g.total))}</td><td></td></tr>${g.rows.map(row).join('')}${g.name === 'Itens adicionais' ? `<tr><td></td><td colspan="6"><button class="btn mini" data-xadd>+ Adicionar item</button></td></tr>` : ''}`).join('');
@@ -9065,7 +9078,7 @@ async function budgetXLSX(C){ await loadLib('xlsx'); const wb = XLSX.utils.book_
   if (typeof medSheets === 'function') for (const [n, w] of medSheets(C)) XLSX.utils.book_append_sheet(wb, w, n);
   if (typeof abcSheet === 'function'){ const A = abcCalc(C); if (A.rows.length) XLSX.utils.book_append_sheet(wb, abcSheet(A), 'Curva ABC'); }
   const F = []; if (F.length){ const aoa = [['Pavimento', 'Ambiente', 'Piso (m²)', 'Acabamento do piso', 'Parede líquida (m²)', 'Acabamento da parede', 'Teto (m²)', 'Acabamento do teto', 'Pé-direito (m)', 'Rodapé (m)'],
-      ...F.map(x => [lvlName(x.lvl), x.name, r2(x.floor), x.fp, r2(x.net), x.fw, r2(x.floor), x.ft || (x.ceil ? 'Forro' : ''), r2(x.h), r2(x.skirt)])];
+      ...F.map(x => [lvlName(x.lvl), x.name, rInt(x.floor), x.fp, r2(x.net), x.fw, rInt(x.floor), x.ft || (x.ceil ? 'Forro' : ''), r2(x.h), r2(x.skirt)])];
     const w2 = XLSX.utils.aoa_to_sheet(aoa); w2['!cols'] = aoa[0].map(h => ({ wch:Math.max(12, h.length + 2) })); XLSX.utils.book_append_sheet(wb, w2, 'Acabamentos'); }
   return new Blob([XLSX.write(wb, { bookType:'xlsx', type:'array' })]); }
 async function budgetPDF(C){ await loadLib('pdf'); const { jsPDF } = window.jspdf, doc = new jsPDF({ unit:'mm', format:'a4' }), X = [15, 29, 129, 140, 158, 178], R = 195; let y = 0, pg = 0;
