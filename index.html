@@ -21898,8 +21898,9 @@ tools.mwall = {
     return this.pts.length ? `<b>${S.n}</b> (módulo de ${fmtN(m)} m). Clique no próximo ponto ou digite o comprimento e Enter. Duplo clique ou Esc termina.` : `<b>${S.n}</b> (módulo de ${fmtN(m)} m). Clique no ponto inicial da parede modular.`; },
   active(){ return this.pts.length > 0; },
   move(x, y){ const last = this.pts.length ? this.pts[this.pts.length - 1] : null, inf = infer(x, y, { start:last ? V3(last.x, last.y, workZ()) : null }); showInference(inf, x, y); if (!inf) return;
-    let p = { x:inf.point.x, y:inf.point.y }; const P = bimPref.mod, S = MW_SYS[P.sys] || MW_SYS.octanorm, m = mwN(P.mod, S.mod);
-    if (last && P.snap !== false && P.snap !== 'false'){ let st = S.snap || m, dx = p.x - last.x, dy = p.y - last.y, keep = false; const L = Math.hypot(dx, dy);
+    let p = { x:inf.point.x, y:inf.point.y }; const P = bimPref.mod, S = MW_SYS[P.sys] || MW_SYS.octanorm, m = mwN(P.mod, S.mod), stn = +P.sn > 0 ? +P.sn : (S.snap || m);
+    if (!last && P.snap !== false && P.snap !== 'false' && inf.type !== 'endpoint' && inf.type !== 'axis' && inf.type !== 'onFace') p = { x:Math.round(p.x/stn)*stn, y:Math.round(p.y/stn)*stn };   // ponto inicial na grade de 0,5 m / 1 m
+    if (last && P.snap !== false && P.snap !== 'false'){ let st = stn, dx = p.x - last.x, dy = p.y - last.y, keep = false; const L = Math.hypot(dx, dy);
       if (L > .05){ const ang = Math.atan2(dy, dx), q = Math.round(ang/(Math.PI/4))*(Math.PI/4); if (Math.abs(ang - q) < .105){ dx = Math.cos(q)*L; dy = Math.sin(q)*L; p = { x:last.x + dx, y:last.y + dy }; } if (mwDiag(dx, dy) && mwDiagMod(S)){ const hd = Math.abs(mwN(P.mod, 0) - mwDiagMod(S)/2) < .011; st = hd ? mwDiagMod(S)/2 : mwDiagMod(S); const u0 = hd ? Math.SQRT1_2 : Math.SQRT2, kk = Math.round(L/u0); keep = kk >= 1 && Math.abs(L - kk*u0) < .03; } }
       if (!keep && L >= st*.5){ const k = Math.max(1, Math.round(L/st)); p = { x:last.x + dx/L*k*st, y:last.y + dy/L*k*st }; } }
     this.cur = V3(p.x, p.y, 0); clearPreview(); if (last){ const z = workZ() + .01; addLine([V3(last.x, last.y, z), V3(p.x, p.y, z)], cssVar('--accent')); vcbShow('Comprimento', fmt(Math.hypot(p.x - last.x, p.y - last.y))); } },
@@ -21920,6 +21921,7 @@ tools.mwall = {
     return `<label>Sistema <select data-o="mod.sys">${o(Object.entries(MW_SYS).map(([k, v]) => [k, v.n]), P.sys)}</select></label><label>Altura <select data-o="mod.h">${o(hs, mwN(P.h, S.h[0]))}</select></label>
       <label>Módulo (m) <input data-o="mod.mod" value="${fmtN(mwN(P.mod, S.mod))}" inputmode="decimal"></label><label>Fechamento <select data-o="mod.fill">${o(MW_FILL, P.fill)}</select></label>
       <label>Orçar como <select data-o="mod.loc">${o(MW_LOC, P.loc)}</select></label><label><input type="checkbox" data-o="mod.snap" ${P.snap !== false && P.snap !== 'false' ? 'checked' : ''}> encaixar no módulo</label>
+      <label>Encaixe <select data-o="mod.sn">${o([['0', 'do sistema (' + fmtN(S.snap || S.mod) + ' m)'], ['0.5', '0,5 m'], ['1', '1 m']], +P.sn > 0 ? +P.sn : 0)}</select></label>
       <label>Testeira (faixa no topo) <select data-o="mod.fb">${o([[0, 'não (parede inteira)'], [.55, '0,55 m'], [1.1, '1,10 m']], mwN(P.fb, 0))}</select></label>`; }; }
 { const o = $('#toolOpts'); if (o) o.addEventListener('change', e => { if (!e.target.dataset || e.target.dataset.o !== 'mod.sys') return; setTimeout(() => { const P = bimPref.mod, S = MW_SYS[P.sys] || MW_SYS.octanorm; P.h = S.h[0]; P.mod = S.mod; P.fill = S.fill; saveBimPref(); renderToolOpts('mwall'); setStatus(); }, 0); }); }
 
