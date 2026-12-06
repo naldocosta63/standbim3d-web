@@ -20861,11 +20861,15 @@ Object.assign(CL_KINDS, {
   vinilico:{ n:'Piso vinílico em manta', e:.003, u:'m²', g:'Cenografia: tablado', m:['Vinílico amadeirado', '#a7835c', 'madeira'] } });
 
 // composições padrão do estande (substitui as residenciais do RiscoBIM3D)
-compPresets = function(){ const C = compData(); if (Object.keys(C).length) return C; const mk = (n, cat, L) => { const id = 'c' + dnid(); C[id] = { id, n, cat, L }; return id; };
+compPresets = function(){ const C = compData(), mk = (n, cat, L) => { const id = 'c' + dnid(); C[id] = { id, n, cat, L }; return id; };
+  if (Object.keys(C).length){   // projetos já existentes: acrescenta só as composições novas que faltam
+    if (!Object.values(C).some(c => c.n.startsWith('Parede de lona'))) mk('Parede de lona: lona vinílica esticada + quadro 5×7, estrutura aparente atrás (7 cm)', 'wall', [clL('lona'), clL('quadro', .07)]);
+    return C; }
   mk('Flat face única: MDF 9 + quadro 5×5, pintura (6 cm)', 'wall', [clL('pintr'), clL('massaac'), clL('mdf', .009), clL('quadro', .05)]);
   mk('Parede dupla: MDF 9 + quadro 5×7 + MDF 9, pintura nas 2 faces (9 cm)', 'wall', [clL('pintr'), clL('massaac'), clL('mdf', .009), clL('quadro', .07), clL('mdf', .009), clL('massaac'), clL('pintr')]);
   mk('Painel de marca: adesivo + MDF 15 + quadro 5×7 + MDF 9 (10 cm)', 'wall', [clL('adesivo'), clL('mdf', .015), clL('quadro', .07), clL('mdf', .009), clL('pintr')]);
   mk('Divisória OSB aparente: OSB 11 + quadro 5×5 + OSB 11 (7 cm)', 'wall', [clL('osb'), clL('quadro', .05), clL('osb')]);
+  mk('Parede de lona: lona vinílica esticada + quadro 5×7, estrutura aparente atrás (7 cm)', 'wall', [clL('lona'), clL('quadro', .07)]);
   mk('Tablado: carpete + compensado 18 + barroteamento 7,5 (10 cm)', 'slab', [clL('carpete'), clL('comp', .018), clL('barrote', .075)]);
   mk('Tablado: vinílico + compensado 18 + barroteamento 7,5 (10 cm)', 'slab', [clL('vinilico'), clL('comp', .018), clL('barrote', .075)]);
   mk('Piso de mezanino: carpete + compensado 25 (sobre estrutura metálica)', 'slab', [clL('carpete'), clL('comp', .025)]);
@@ -20967,6 +20971,10 @@ function wfSolid(Ly, inside){ const { F, P, B, b, n0, n1 } = Ly, faces = [], lin
   return { faces, lines }; }
 { const f0 = wallTiltS; wallTiltS = function(S, w){ const r = f0.apply(this, arguments); try { if (S && !S._open && wfOn(w)){ /* S._open: sólido de um vão (o núcleo também passa a parede hospedeira): o quadro é só da parede */ const Ly = wfLayout(w); if (Ly){ const o = Ly.o;
         if (o.np){ const G = wfSolid(Ly, false); S.faces = G.faces; S.lines = G.lines; }
+        else if (!wfDepth(w, o).left || !wfDepth(w, o).right){   // lado sem chapa (ex.: parede de lona de um lado só): a estrutura fica à vista; só as faces dos lados fechados ficam
+          const Dp = wfDepth(w, o), G = wfSolid(Ly, false), keep = S.faces.filter(f => (f.tag === 'L' && Dp.left) || (f.tag === 'R' && Dp.right)), ln = [];
+          for (const f of keep) for (let i = 0; i < f.pts.length; i++){ const a = f.pts[i], b = f.pts[(i + 1)%f.pts.length]; ln.push(a.x, a.y, a.z, b.x, b.y, b.z); }
+          S.faces = keep.concat(G.faces); S.lines = ln.concat(G.lines); }
         else { const G = wfSolid(Ly, true); S.faces = S.faces.concat(G.faces); if (Ly.B.length){ const Bo = wfSolid(Object.assign({}, Ly, { P:[] }), false); S.faces = S.faces.concat(Bo.faces); S.lines = S.lines.concat(Bo.lines); } } } } } catch(e){ console.warn('woodframe', e); } return r; }; }
 { const f0 = bimDefaultMat; bimDefaultMat = (el, tag) => el && el.type === 'wall' && tag === 'WF' ? wfMat : el && el.type === 'wall' && tag === 'WFI' ? wfMatIn : f0(el, tag); }
 { const f0 = bimFaceMat; bimFaceMat = (el, tag) => (tag === 'WF' || tag === 'WFI') && el && el.type === 'wall' ? null : f0(el, tag); }
