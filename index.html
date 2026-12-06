@@ -21793,7 +21793,7 @@ function mwLay(el){ const S = mwSys(el), A = el.a, B = el.b; if (!A || !B) retur
   const ud = dg ? (Math.abs((+el.mod || 0) - dg/2) < .011 ? dg/2 : dg) : 0, nd = dg ? Math.max(1, Math.round(L/ud)) : 0;
   if (dg && Math.abs(L - nd*ud) <= .12){ const wb = Math.abs(L/nd - ud) <= .02 ? ud : +(L/nd).toFixed(4); for (let i = 0; i < nd; i++) bays.push(wb); acc = nd*wb; }   // diagonal: vãos de ~1,40 m esticados até 12 cm, sem subdividir
   else { for (const w of sz) while (acc + w <= L + 1e-6){ bays.push(w); acc += w; }
-    if (L - acc > (dg ? .04 : .02)) bays.push(+(L - acc).toFixed(4)); }
+    { const rem = L - acc; if (rem > (dg ? .04 : .02)){ if (rem < .09 && bays.length && S.type !== 'frame') bays[bays.length - 1] = +(bays[bays.length - 1] + rem).toFixed(4); else bays.push(+rem.toFixed(4)); } } }   // sobra menor que dois montantes: absorvida pelo último módulo (senão dois montantes ficariam colados)
   const std = bays.map(w => (S.sizes || [S.mod]).some(x => Math.abs(x - w) < .0015));
   const s = [0]; for (const w of bays) s.push(s[s.length - 1] + w);
   return { S, A, u, n, L, m, h, bays, s, std }; }
