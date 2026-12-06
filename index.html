@@ -20974,7 +20974,14 @@ function wfSolid(Ly, inside){ const { F, P, B, b, n0, n1 } = Ly, faces = [], lin
         else if (!wfDepth(w, o).left || !wfDepth(w, o).right){   // lado sem chapa (ex.: parede de lona de um lado só): a estrutura fica à vista; só as faces dos lados fechados ficam
           const Dp = wfDepth(w, o), G = wfSolid(Ly, false), keep = S.faces.filter(f => (f.tag === 'L' && Dp.left) || (f.tag === 'R' && Dp.right)), ln = [];
           for (const f of keep) for (let i = 0; i < f.pts.length; i++){ const a = f.pts[i], b = f.pts[(i + 1)%f.pts.length]; ln.push(a.x, a.y, a.z, b.x, b.y, b.z); }
-          S.faces = keep.concat(G.faces); S.lines = ln.concat(G.lines); }
+          // a chapa/lona vira uma lâmina com espessura (mínimo 6 mm) para aparecer também vista por trás, cobrindo os sarrafos
+          const fl = wfFrameLayer(w), lay = side => (side === 'L' ? fl.L.slice(0, fl.i) : fl.L.slice(fl.i + 1)).reduce((a, l) => a + (+l.e || 0), 0), thick = [];
+          for (const f of keep){ if (!f.n || !f.pts || f.pts.length < 3) continue; const te = Math.max(.006, lay(f.tag)), up = te - lay(f.tag), out = up > 1e-6 ? f.pts.map(q => q.clone().addScaledVector(f.n, up)) : f.pts, inn = out.map(q => q.clone().addScaledVector(f.n, -te));
+            if (out !== f.pts){ f.pts = out; }   // lona fina: sobe a face para a espessura mínima ficar toda por fora dos sarrafos
+            thick.push(Object.assign({}, f, { pts:inn.slice().reverse(), n:f.n.clone().negate() }));
+            const c = f.pts.concat(inn).reduce((a, q) => a.add(q), V3(0, 0, 0)).multiplyScalar(1/(2*f.pts.length));
+            for (let i = 0; i < f.pts.length; i++){ const j = (i + 1)%f.pts.length; quadOut(thick, ln, [f.pts[i], f.pts[j], inn[j], inn[i]], f.tag, c, true); } }
+          S.faces = keep.concat(thick, G.faces); S.lines = ln.concat(G.lines); }
         else { const G = wfSolid(Ly, true); S.faces = S.faces.concat(G.faces); if (Ly.B.length){ const Bo = wfSolid(Object.assign({}, Ly, { P:[] }), false); S.faces = S.faces.concat(Bo.faces); S.lines = S.lines.concat(Bo.lines); } } } } } catch(e){ console.warn('woodframe', e); } return r; }; }
 { const f0 = bimDefaultMat; bimDefaultMat = (el, tag) => el && el.type === 'wall' && tag === 'WF' ? wfMat : el && el.type === 'wall' && tag === 'WFI' ? wfMatIn : f0(el, tag); }
 { const f0 = bimFaceMat; bimFaceMat = (el, tag) => (tag === 'WF' || tag === 'WFI') && el && el.type === 'wall' ? null : f0(el, tag); }
