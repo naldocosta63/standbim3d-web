@@ -21067,7 +21067,9 @@ for (const [k, n] of [['osb', 'OSB cru'], ['mdfcru', 'MDF cru'], ['compensado', 
 // projetos abertos: materiais das chapas sem textura ganham a textura (uma vez por documento)
 function standTexUpgrade(){ if (!D || !D.mats) return; let ch = false;
   const byK = {}; for (const k of ['osb', 'mdf', 'comp', 'compnav']){ const K = CL_KINDS[k]; if (K && K.m) byK[K.m[0]] = K.m[2]; }
-  for (const m of Object.values(D.mats)){ const tx = byK[m.name]; if (!tx || m.tex) continue; try { const t = genTexture(tx); m.tex = { src:t.src, w:t.w, h:t.h }; m.color = t.avg || m.color; m.v = (m.v || 0) + 1; ch = true; } catch(e){} }
+  // composições de projetos antigos: camada de chapa apontando para material inexistente/outro (ex.: branco) volta ao material da chapa
+  try { for (const c of Object.values(compData())) for (const l of (c.L || [])){ const K = CL_KINDS[l.k]; if (!K || !K.m || !byK[K.m[0]]) continue; const cur = D.mats[l.mat]; if (!cur || cur.name !== K.m[0]){ l.mat = clMat(l.k); ch = true; } } } catch(e){}
+  for (const m of Object.values(D.mats)){ const tx = byK[m.name]; if (!tx || (m.tex && m.tex.src)) continue; try { const t = genTexture(tx); m.tex = { src:t.src, w:t.w, h:t.h }; m.color = t.avg || m.color; m.v = (m.v || 0) + 1; ch = true; } catch(e){} }
   if (ch && typeof matsChanged === 'function') try { matsChanged(); } catch(e){} return ch; }
 { const f0 = afterEdit; let done = null; afterEdit = function(){ if (D && done !== D){ done = D; try { standTexUpgrade(); } catch(e){} } return f0.apply(this, arguments); }; }
 
